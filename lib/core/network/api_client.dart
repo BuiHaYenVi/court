@@ -111,10 +111,7 @@ class ApiClient {
         return <String, dynamic>{'data': decoded};
       }
 
-      throw ApiException(
-        message: 'Yêu cầu thất bại với mã lỗi ${response.statusCode}.',
-        statusCode: response.statusCode,
-      );
+      throw _parseErrorResponse(response);
     } on TimeoutException {
       throw const ApiException(
         message: 'Kết nối máy chủ quá thời gian. Vui lòng thử lại.',
@@ -130,6 +127,33 @@ class ApiClient {
         message: 'Đã xảy ra lỗi không xác định. Vui lòng thử lại.',
       );
     }
+  }
+
+  ApiException _parseErrorResponse(http.Response response) {
+    String message = 'Yêu cầu thất bại với mã lỗi ${response.statusCode}.';
+    String? code;
+
+    if (response.body.isNotEmpty) {
+      try {
+        final Object? decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic>) {
+          final Object? rawCode = decoded['code'];
+          final Object? rawMessage = decoded['message'];
+          if (rawCode is String && rawCode.trim().isNotEmpty) {
+            code = rawCode.trim();
+          }
+          if (rawMessage is String && rawMessage.trim().isNotEmpty) {
+            message = rawMessage.trim();
+          }
+        }
+      } catch (_) {}
+    }
+
+    return ApiException(
+      message: message,
+      statusCode: response.statusCode,
+      code: code,
+    );
   }
 
   void close() {

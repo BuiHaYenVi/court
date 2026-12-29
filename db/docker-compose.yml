@@ -1,0 +1,23 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sportbooking_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sportbooking
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_dev_password
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "5432:5432"
+    volumes:
+      - sportbooking_pgdata:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d sportbooking"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  sportbooking_pgdata:
