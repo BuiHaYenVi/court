@@ -1,7 +1,10 @@
 class ApiConstants {
   const ApiConstants._();
 
-  static const String baseUrl = 'https://api.sportbooking.local/v1';
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://10.0.2.2:8080/v1',
+  );
   static const Duration connectTimeout = Duration(seconds: 15);
   static const Duration receiveTimeout = Duration(seconds: 15);
 
