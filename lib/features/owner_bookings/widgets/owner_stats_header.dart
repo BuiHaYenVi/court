@@ -8,11 +8,11 @@ class OwnerStatsHeader extends StatelessWidget {
   const OwnerStatsHeader({
     super.key,
     required this.venueName,
-    required this.onSwitchToPlayerTap,
+    required this.onLogoutTap,
   });
 
   final String venueName;
-  final VoidCallback onSwitchToPlayerTap;
+  final VoidCallback onLogoutTap;
 
   @override
   Widget build(BuildContext context) {
@@ -48,26 +48,26 @@ class OwnerStatsHeader extends StatelessWidget {
             child: Align(
               alignment: Alignment.centerRight,
               child: Material(
-                color: AppColors.primarySoft,
+                color: AppColors.errorSoft,
                 borderRadius: AppRadius.pillBorder,
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  onTap: onSwitchToPlayerTap,
+                  onTap: onLogoutTap,
                   child: const Padding(
                     padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
                         Icon(
-                          Icons.swap_horiz_rounded,
+                          Icons.logout_rounded,
                           size: 16,
-                          color: AppColors.primaryDark,
+                          color: AppColors.error,
                         ),
                         SizedBox(width: 6),
                         Flexible(
                           child: Text(
-                            'Chuyển về chế độ Người chơi',
-                            style: AppTextStyles.paymentBadge,
+                            'Đăng xuất',
+                            style: AppTextStyles.bookingStatusCancelled,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),

@@ -9,6 +9,7 @@ class UserProfileModel {
     required this.email,
     required this.membershipBadge,
     required this.ownerBadge,
+    this.role = UserRole.player,
     this.avatarUrl = ApiConstants.userAvatarImage,
   });
 
@@ -18,12 +19,18 @@ class UserProfileModel {
   final String email;
   final String membershipBadge;
   final String ownerBadge;
+  final UserRole role;
   final String avatarUrl;
 
-  String get contactSummary => '$phoneNumber • $email';
+  String get contactSummary {
+    if (email.trim().isEmpty) {
+      return phoneNumber;
+    }
+    return '$phoneNumber • $email';
+  }
 
-  String badgeForRole(UserRole role) {
-    return role == UserRole.owner ? ownerBadge : membershipBadge;
+  String badgeForRole(UserRole targetRole) {
+    return targetRole == UserRole.owner ? ownerBadge : membershipBadge;
   }
 
   String get initials {
@@ -42,6 +49,28 @@ class UserProfileModel {
         .toUpperCase();
   }
 
+  factory UserProfileModel.fromJson(Map<String, dynamic> json) {
+    final String rawRole = (json['role'] as String? ?? 'player').toLowerCase();
+    final UserRole parsedRole =
+        rawRole == UserRole.owner.apiValue ? UserRole.owner : UserRole.player;
+
+    return UserProfileModel(
+      id: json['id'] as String? ?? '',
+      fullName: json['fullName'] as String? ?? '',
+      phoneNumber: json['phoneNumber'] as String? ?? '',
+      email: json['email'] as String? ?? '',
+      membershipBadge:
+          json['membershipBadge'] as String? ?? 'Người chơi • Thành viên',
+      ownerBadge:
+          json['ownerBadge'] as String? ?? 'Chủ sân • Đối tác SportBooking',
+      role: parsedRole,
+      avatarUrl:
+          (json['avatarUrl'] as String?)?.trim().isNotEmpty == true
+              ? json['avatarUrl'] as String
+              : ApiConstants.userAvatarImage,
+    );
+  }
+
   UserProfileModel copyWith({
     String? id,
     String? fullName,
@@ -49,6 +78,7 @@ class UserProfileModel {
     String? email,
     String? membershipBadge,
     String? ownerBadge,
+    UserRole? role,
     String? avatarUrl,
   }) {
     return UserProfileModel(
@@ -58,6 +88,7 @@ class UserProfileModel {
       email: email ?? this.email,
       membershipBadge: membershipBadge ?? this.membershipBadge,
       ownerBadge: ownerBadge ?? this.ownerBadge,
+      role: role ?? this.role,
       avatarUrl: avatarUrl ?? this.avatarUrl,
     );
   }

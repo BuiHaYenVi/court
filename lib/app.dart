@@ -27,6 +27,7 @@ import 'features/player_home/services/player_home_service.dart';
 class SportBookingApp extends StatefulWidget {
   const SportBookingApp({
     super.key,
+    this.authService,
     this.playerHomeService,
     this.bookingService,
     this.myBookingsService,
@@ -34,6 +35,7 @@ class SportBookingApp extends StatefulWidget {
     this.ownerBookingsService,
   });
 
+  final AuthService? authService;
   final PlayerHomeService? playerHomeService;
   final BookingService? bookingService;
   final MyBookingsService? myBookingsService;
@@ -57,7 +59,7 @@ class _SportBookingAppState extends State<SportBookingApp> {
   void initState() {
     super.initState();
     _apiClient = ApiClient();
-    _authService = AuthService(apiClient: _apiClient);
+    _authService = widget.authService ?? AuthService(apiClient: _apiClient);
     _playerHomeService =
         widget.playerHomeService ?? PlayerHomeService(apiClient: _apiClient);
     _bookingService =

@@ -8,6 +8,8 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/app_empty_view.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/app_loading_view.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../../auth/screens/login_screen.dart';
 import '../../booking/screens/court_detail_screen.dart';
 import '../models/court_model.dart';
 import '../models/court_sort_option.dart';
@@ -185,6 +187,27 @@ class _PlayerHomeScreenState extends State<PlayerHomeScreen> {
     );
   }
 
+  Future<void> _handleFavoriteTap(
+    PlayerHomeProvider provider,
+    CourtModel court,
+  ) async {
+    final AuthProvider authProvider = context.read<AuthProvider>();
+    if (authProvider.isGuest) {
+      final bool loggedIn = await LoginScreen.show(context);
+      if (!mounted || !loggedIn) {
+        return;
+      }
+      if (context.read<AuthProvider>().isOwner) {
+        return;
+      }
+      await provider.loadCourts();
+      if (!mounted) {
+        return;
+      }
+    }
+    await provider.toggleFavorite(court.id);
+  }
+
   @override
   Widget build(BuildContext context) {
     final PlayerHomeProvider provider = context.watch<PlayerHomeProvider>();
@@ -296,7 +319,7 @@ class _PlayerHomeScreenState extends State<PlayerHomeScreen> {
         final CourtModel court = provider.courts[index];
         return CourtCard(
           court: court,
-          onFavoriteTap: () => provider.toggleFavorite(court.id),
+          onFavoriteTap: () => _handleFavoriteTap(provider, court),
           onCardTap: () => _openCourtDetail(court),
           onBookTap: () => _openCourtDetail(court),
         );

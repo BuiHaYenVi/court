@@ -6,14 +6,43 @@ import 'package:shelf_router/shelf_router.dart';
 import 'package:sportbooking_api/config/app_config.dart';
 import 'package:sportbooking_api/config/database.dart';
 import 'package:sportbooking_api/middleware/http_middleware.dart';
+import 'package:sportbooking_api/repositories/auth_repository.dart';
+import 'package:sportbooking_api/repositories/venue_repository.dart';
+import 'package:sportbooking_api/routes/auth_routes.dart';
 import 'package:sportbooking_api/routes/health_routes.dart';
+import 'package:sportbooking_api/routes/venue_routes.dart';
+import 'package:sportbooking_api/services/auth_service.dart';
+import 'package:sportbooking_api/services/venue_service.dart';
+import 'package:sportbooking_api/utils/password_hasher.dart';
 
 Future<void> main() async {
   final AppConfig config = AppConfig.load();
   final Database database = Database.create(config);
 
+  final PasswordHasher passwordHasher =
+      PasswordHasher(salt: config.passwordSalt);
+  final AuthRepository authRepository = AuthRepository(database: database);
+  final AuthService authService = AuthService(
+    repository: authRepository,
+    passwordHasher: passwordHasher,
+    jwtSecret: config.jwtSecret,
+  );
+
+  final VenueRepository venueRepository = VenueRepository(database: database);
+  final VenueService venueService = VenueService(repository: venueRepository);
+
   final Router rootRouter = Router()
-    ..mount('/', HealthRoutes(database: database).router.call);
+    ..mount('/', HealthRoutes(database: database).router.call)
+    ..mount(
+      '/v1/auth/',
+      AuthRoutes(service: authService, jwtSecret: config.jwtSecret).router.call,
+    )
+    ..mount(
+      '/v1/',
+      VenueRoutes(service: venueService, jwtSecret: config.jwtSecret)
+          .router
+          .call,
+    );
 
   final Handler handler = const Pipeline()
       .addMiddleware(logRequests())

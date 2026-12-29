@@ -8,17 +8,32 @@ class ApiConstants {
   static const Duration connectTimeout = Duration(seconds: 15);
   static const Duration receiveTimeout = Duration(seconds: 15);
 
-  static const String courtsEndpoint = '/courts';
-  static const String courtDetailEndpoint = '/courts/detail';
-  static const String courtSlotsEndpoint = '/courts/slots';
+  static const String authEndpoint = '/auth';
+  static const String authLoginEndpoint = '/auth/login';
+  static const String authRegisterEndpoint = '/auth/register';
+  static const String authProfileEndpoint = '/auth/profile';
+
+  static const String venuesEndpoint = '/venues';
+  static const String courtsEndpoint = '/venues';
+  static String venueDetailEndpoint(String venueId) => '/venues/$venueId';
+  static String venueAvailabilityEndpoint(String venueId) =>
+      '/venues/$venueId/availability';
+  static String venueFavoriteEndpoint(String venueId) =>
+      '/venues/$venueId/favorite';
+
   static const String bookingsEndpoint = '/bookings';
   static const String bookingHoldEndpoint = '/bookings/hold';
   static const String myBookingsEndpoint = '/bookings/me';
-  static const String paymentWebhookEndpoint = '/payments/vietqr/status';
+  static const String paymentsEndpoint = '/payments';
+  static const String paymentWebhookEndpoint = '/payments/vietqr/webhook';
+  static String paymentStatusEndpoint(String bookingCode) =>
+      '/payments/$bookingCode/status';
+
   static const String ownerScheduleEndpoint = '/owner/schedule';
+  static const String ownerScheduleLockEndpoint = '/owner/schedule/lock';
   static const String ownerBookingsEndpoint = '/owner/bookings';
+  static const String ownerCheckinLookupEndpoint = '/owner/checkin/lookup';
   static const String ownerStatsEndpoint = '/owner/stats';
-  static const String authEndpoint = '/auth';
 
   static const String badmintonCourtImage = 'assets/images/badminton_arena.jpg';
   static const String pickleballCourtImage = 'assets/images/pickleball_hub.jpg';

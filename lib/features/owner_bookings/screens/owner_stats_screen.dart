@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/constants/user_role.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_empty_view.dart';
 import '../../../core/widgets/app_error_view.dart';
@@ -39,7 +38,7 @@ class _OwnerStatsScreenState extends State<OwnerStatsScreen> {
     });
   }
 
-  void _switchToPlayerRole() {
+  void _handleLogout() {
     final AuthProvider authProvider = context.read<AuthProvider>();
     final PlayerHomeProvider playerHomeProvider =
         context.read<PlayerHomeProvider>();
@@ -56,8 +55,7 @@ class _OwnerStatsScreenState extends State<OwnerStatsScreen> {
     final OwnerStatsProvider ownerStatsProvider =
         context.read<OwnerStatsProvider>();
 
-    authProvider.switchRole(
-      UserRole.player,
+    authProvider.logout(
       onClearRoleState: () {
         playerHomeProvider.resetState();
         bookingProvider.resetState();
@@ -84,7 +82,7 @@ class _OwnerStatsScreenState extends State<OwnerStatsScreen> {
           children: <Widget>[
             OwnerStatsHeader(
               venueName: venueName,
-              onSwitchToPlayerTap: _switchToPlayerRole,
+              onLogoutTap: _handleLogout,
             ),
             Expanded(
               child: RefreshIndicator(

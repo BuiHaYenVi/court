@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
+import '../../features/auth/providers/auth_provider.dart';
+import '../../features/auth/screens/login_screen.dart';
 import '../../features/auth/screens/profile_screen.dart';
 import '../../features/my_bookings/screens/my_bookings_screen.dart';
 import '../../features/player_home/screens/player_favorites_screen.dart';
@@ -17,6 +20,31 @@ class PlayerNavigationShell extends StatefulWidget {
 class _PlayerNavigationShellState extends State<PlayerNavigationShell> {
   int _currentIndex = 0;
   final Set<int> _activatedTabs = <int>{0};
+
+  Future<void> _onTabSelected(int index) async {
+    if (_currentIndex == index) {
+      return;
+    }
+
+    final bool requiresAuth = index == 1 || index == 2;
+    if (requiresAuth) {
+      final AuthProvider authProvider = context.read<AuthProvider>();
+      if (authProvider.isGuest) {
+        final bool loggedIn = await LoginScreen.show(context);
+        if (!mounted || !loggedIn) {
+          return;
+        }
+        if (context.read<AuthProvider>().isOwner) {
+          return;
+        }
+      }
+    }
+
+    setState(() {
+      _activatedTabs.add(index);
+      _currentIndex = index;
+    });
+  }
 
   Widget _buildTab(int index) {
     if (!_activatedTabs.contains(index)) {
@@ -51,15 +79,7 @@ class _PlayerNavigationShellState extends State<PlayerNavigationShell> {
         ),
         child: BottomNavigationBar(
           currentIndex: _currentIndex,
-          onTap: (int index) {
-            if (_currentIndex == index) {
-              return;
-            }
-            setState(() {
-              _activatedTabs.add(index);
-              _currentIndex = index;
-            });
-          },
+          onTap: _onTabSelected,
           type: BottomNavigationBarType.fixed,
           backgroundColor: AppColors.surface,
           elevation: 0,

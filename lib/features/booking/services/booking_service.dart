@@ -19,147 +19,94 @@ class BookingService {
   final bool simulateError;
   final bool simulateEmptySlots;
 
-  static const List<String> _courtNames = <String>[
-    'Sân 1',
-    'Sân 2',
-    'Sân 3',
-  ];
-
-  static const List<String> _timeLabels = <String>[
-    '17:00',
-    '18:00',
-    '19:00',
-    '20:00',
-  ];
-
-  final Map<String, CourtDetailModel> _mockCourtDetails =
-      <String, CourtDetailModel>{
-    'court_phu_tho_arena': const CourtDetailModel(
-      id: 'court_phu_tho_arena',
-      name: 'Sân Cầu Lông Phú Thọ Arena',
-      address: '215A Lý Thường Kiệt, P.15, Quận 11, TP.HCM',
-      rating: 4.9,
-      imageUrl: ApiConstants.badmintonCourtImage,
-      amenities: <CourtAmenity>[
-        CourtAmenity.parking,
-        CourtAmenity.freeWifi,
-        CourtAmenity.drinks,
-        CourtAmenity.racketRental,
-      ],
-      isFavorite: true,
-      pricePerHour: 120000,
-      sportType: SportType.badminton,
-    ),
-    'court_thao_dien_hub': const CourtDetailModel(
-      id: 'court_thao_dien_hub',
-      name: 'CLB Pickleball Thảo Điền Hub',
-      address: '18 Xuân Thủy, Thảo Điền, TP. Thủ Đức, TP.HCM',
-      rating: 4.8,
-      imageUrl: ApiConstants.pickleballCourtImage,
-      amenities: <CourtAmenity>[
-        CourtAmenity.parking,
-        CourtAmenity.freeWifi,
-        CourtAmenity.drinks,
-        CourtAmenity.racketRental,
-      ],
-      isFavorite: true,
-      pricePerHour: 160000,
-      sportType: SportType.pickleball,
-    ),
-    'court_saigon_star': const CourtDetailModel(
-      id: 'court_saigon_star',
-      name: 'Sân Bóng Đá Saigon Star',
-      address: '45 Nguyễn Thị Thập, Tân Phú, Quận 7, TP.HCM',
-      rating: 4.7,
-      imageUrl: ApiConstants.footballCourtImage,
-      amenities: <CourtAmenity>[
-        CourtAmenity.parking,
-        CourtAmenity.freeWifi,
-        CourtAmenity.drinks,
-        CourtAmenity.ballRental,
-      ],
-      isFavorite: false,
-      pricePerHour: 320000,
-      sportType: SportType.football,
-    ),
-  };
+  CourtDetailModel? _lastCourtDetail;
+  List<BookingDateOption>? _cachedAvailableDates;
 
   String get detailEndpointUrl =>
-      '${_apiClient.baseUrl}${ApiConstants.courtDetailEndpoint}';
+      '${_apiClient.baseUrl}${ApiConstants.venuesEndpoint}';
 
   List<BookingDateOption> getAvailableDates() {
-    return <BookingDateOption>[
-      BookingDateOption(
-        id: '2026-12-28',
-        weekdayLabel: 'T2',
-        dayLabel: '28',
-        monthYearLabel: 'Tháng 12, 2026',
-        date: DateTime(2026, 12, 28),
-      ),
-      BookingDateOption(
-        id: '2026-12-29',
-        weekdayLabel: 'T3',
-        dayLabel: '29',
-        monthYearLabel: 'Tháng 12, 2026',
-        date: DateTime(2026, 12, 29),
-      ),
-      BookingDateOption(
-        id: '2026-12-30',
-        weekdayLabel: 'T4',
-        dayLabel: '30',
-        monthYearLabel: 'Tháng 12, 2026',
-        date: DateTime(2026, 12, 30),
-      ),
-      BookingDateOption(
-        id: '2026-12-31',
-        weekdayLabel: 'T5',
-        dayLabel: '31',
-        monthYearLabel: 'Tháng 12, 2026',
-        date: DateTime(2026, 12, 31),
-      ),
-      BookingDateOption(
-        id: '2027-01-01',
-        weekdayLabel: 'T6',
-        dayLabel: '01',
-        monthYearLabel: 'Tháng 12, 2026',
-        date: DateTime(2027, 1, 1),
-      ),
-      BookingDateOption(
-        id: '2027-01-02',
-        weekdayLabel: 'T7',
-        dayLabel: '02',
-        monthYearLabel: 'Tháng 12, 2026',
-        date: DateTime(2027, 1, 2),
-      ),
-      BookingDateOption(
-        id: '2027-01-03',
-        weekdayLabel: 'CN',
-        dayLabel: '03',
-        monthYearLabel: 'Tháng 12, 2026',
-        date: DateTime(2027, 1, 3),
-      ),
-    ];
+    final List<BookingDateOption>? cached = _cachedAvailableDates;
+    if (cached != null && cached.isNotEmpty) {
+      return List<BookingDateOption>.unmodifiable(cached);
+    }
+
+    final DateTime now = DateTime.now();
+    final DateTime today = DateTime(now.year, now.month, now.day);
+    final List<BookingDateOption> dates = <BookingDateOption>[];
+
+    for (int i = 0; i < 7; i++) {
+      final DateTime date = today.add(Duration(days: i));
+      dates.add(
+        BookingDateOption(
+          id: _formatDateId(date),
+          weekdayLabel: _weekdayShortLabel(date.weekday),
+          dayLabel: date.day.toString().padLeft(2, '0'),
+          monthYearLabel: 'Tháng ${date.month}, ${date.year}',
+          date: date,
+        ),
+      );
+    }
+
+    return List<BookingDateOption>.unmodifiable(dates);
   }
 
   Future<CourtDetailModel> fetchCourtDetail(String courtId) async {
-    await Future<void>.delayed(_mockDelay);
-
     if (simulateError) {
       throw const ApiException(
         message: 'Không thể tải thông tin chi tiết sân. Vui lòng thử lại.',
       );
     }
 
-    return _mockCourtDetails[courtId] ??
-        _mockCourtDetails['court_phu_tho_arena']!;
+    final Map<String, dynamic> response = await _apiClient.get(
+      ApiConstants.venueDetailEndpoint(courtId),
+    );
+    final Object? rawVenue = response['venue'];
+    if (rawVenue is! Map<String, dynamic>) {
+      throw const ApiException(
+        message: 'Không tìm thấy thông tin cụm sân.',
+      );
+    }
+
+    final Object? rawDates = rawVenue['availableDates'];
+    if (rawDates is List<Object?>) {
+      final List<BookingDateOption> parsedDates = <BookingDateOption>[];
+      for (final Object? item in rawDates) {
+        if (item is! Map<String, dynamic>) {
+          continue;
+        }
+        final String id = item['id'] as String? ?? '';
+        final DateTime? date = DateTime.tryParse(id);
+        if (date == null) {
+          continue;
+        }
+        parsedDates.add(
+          BookingDateOption(
+            id: id,
+            weekdayLabel:
+                item['weekdayLabel'] as String? ?? _weekdayShortLabel(date.weekday),
+            dayLabel: item['dayLabel'] as String? ??
+                date.day.toString().padLeft(2, '0'),
+            monthYearLabel: item['monthYearLabel'] as String? ??
+                'Tháng ${date.month}, ${date.year}',
+            date: date,
+          ),
+        );
+      }
+      if (parsedDates.isNotEmpty) {
+        _cachedAvailableDates = parsedDates;
+      }
+    }
+
+    final CourtDetailModel detail = CourtDetailModel.fromJson(rawVenue);
+    _lastCourtDetail = detail;
+    return detail;
   }
 
   Future<List<TimeSlotItem>> fetchTimeSlots({
     required String courtId,
     required String dateId,
   }) async {
-    await Future<void>.delayed(_mockDelay);
-
     if (simulateError) {
       throw const ApiException(
         message: 'Không thể tải lịch khung giờ. Vui lòng thử lại.',
@@ -170,40 +117,40 @@ class BookingService {
       return const <TimeSlotItem>[];
     }
 
-    final CourtDetailModel court = _mockCourtDetails[courtId] ??
-        _mockCourtDetails['court_phu_tho_arena']!;
-    final List<List<SlotStatus>> statusGrid = _buildStatusGridForDate(dateId);
+    final Map<String, dynamic> response = await _apiClient.get(
+      ApiConstants.venueAvailabilityEndpoint(courtId),
+      queryParameters: <String, String>{'date': dateId},
+    );
 
-    final List<TimeSlotItem> items = <TimeSlotItem>[];
-    for (int rowIndex = 0; rowIndex < _courtNames.length; rowIndex++) {
-      final String courtName = _courtNames[rowIndex];
-      for (int colIndex = 0; colIndex < _timeLabels.length; colIndex++) {
-        final String timeLabel = _timeLabels[colIndex];
-        items.add(
-          TimeSlotItem(
-            id: '${dateId}_${courtName}_$timeLabel',
-            courtName: courtName,
-            timeLabel: timeLabel,
-            price: court.pricePerHour,
-            status: statusGrid[rowIndex][colIndex],
-          ),
-        );
-      }
+    final Object? rawSlots = response['slots'];
+    if (rawSlots is! List<Object?>) {
+      return const <TimeSlotItem>[];
     }
 
-    return List<TimeSlotItem>.unmodifiable(items);
+    final List<TimeSlotItem> slots = rawSlots
+        .whereType<Map<String, dynamic>>()
+        .map(TimeSlotItem.fromJson)
+        .toList(growable: false);
+    return List<TimeSlotItem>.unmodifiable(slots);
   }
 
   Future<CourtDetailModel> toggleFavorite(String courtId) async {
-    await Future<void>.delayed(const Duration(milliseconds: 120));
+    final Map<String, dynamic> response = await _apiClient.post(
+      ApiConstants.venueFavoriteEndpoint(courtId),
+    );
+    final bool isFavorite = response['isFavorite'] as bool? ?? false;
 
-    final String resolvedId = _mockCourtDetails.containsKey(courtId)
-        ? courtId
-        : 'court_phu_tho_arena';
-    final CourtDetailModel current = _mockCourtDetails[resolvedId]!;
-    final CourtDetailModel updated =
-        current.copyWith(isFavorite: !current.isFavorite);
-    _mockCourtDetails[resolvedId] = updated;
+    final CourtDetailModel? current = _lastCourtDetail;
+    if (current != null && current.id == courtId) {
+      final CourtDetailModel updated =
+          current.copyWith(isFavorite: isFavorite);
+      _lastCourtDetail = updated;
+      return updated;
+    }
+
+    final CourtDetailModel refreshed = await fetchCourtDetail(courtId);
+    final CourtDetailModel updated = refreshed.copyWith(isFavorite: isFavorite);
+    _lastCourtDetail = updated;
     return updated;
   }
 
@@ -220,18 +167,18 @@ class BookingService {
 
     if (request == null || request.selectedSlots.isEmpty) {
       return const BookingPaymentModel(
-        bookingCode: 'ONTO-8492',
+        bookingCode: 'SB-TEMP',
         courtName: 'Sân Cầu Lông Phú Thọ Arena',
         sportType: SportType.badminton,
-        playDateLabel: 'Thứ 2, 28/12/2026',
-        courtAndTimeLabel: 'Sân 2 • 18:00 - 20:00',
-        totalPrice: 240000,
-        depositAmount: 120000,
+        playDateLabel: '',
+        courtAndTimeLabel: '',
+        totalPrice: 0,
+        depositAmount: 0,
         bankName: 'MB Bank (Quân Đội)',
-        accountHolder: 'ONTO SPORTS',
+        accountHolder: 'SPORTBOOKING',
         accountNumber: '0901234567',
-        transferContent: 'ONTO8492',
-        remainingSeconds: 578,
+        transferContent: 'SBTEMP',
+        remainingSeconds: 600,
         paymentStatus: PaymentStatus.pending,
       );
     }
@@ -251,10 +198,10 @@ class BookingService {
       totalPrice: totalPrice,
       depositAmount: depositAmount,
       bankName: 'MB Bank (Quân Đội)',
-      accountHolder: 'ONTO SPORTS',
+      accountHolder: 'SPORTBOOKING',
       accountNumber: '0901234567',
       transferContent: 'ONTO8492',
-      remainingSeconds: 578,
+      remainingSeconds: 600,
       paymentStatus: PaymentStatus.pending,
     );
   }
@@ -273,6 +220,24 @@ class BookingService {
     }
 
     return PaymentStatus.confirmed;
+  }
+
+  String _formatDateId(DateTime date) {
+    final String month = date.month.toString().padLeft(2, '0');
+    final String day = date.day.toString().padLeft(2, '0');
+    return '${date.year}-$month-$day';
+  }
+
+  String _weekdayShortLabel(int weekday) {
+    return switch (weekday) {
+      DateTime.monday => 'T2',
+      DateTime.tuesday => 'T3',
+      DateTime.wednesday => 'T4',
+      DateTime.thursday => 'T5',
+      DateTime.friday => 'T6',
+      DateTime.saturday => 'T7',
+      _ => 'CN',
+    };
   }
 
   String _formatPlayDate(DateTime date) {
@@ -333,115 +298,5 @@ class BookingService {
 
   String _formatHour(int hour) {
     return '${hour.toString().padLeft(2, '0')}:00';
-  }
-
-  List<List<SlotStatus>> _buildStatusGridForDate(String dateId) {
-    switch (dateId) {
-      case '2026-12-28':
-        return const <List<SlotStatus>>[
-          <SlotStatus>[
-            SlotStatus.available,
-            SlotStatus.booked,
-            SlotStatus.holding,
-            SlotStatus.available,
-          ],
-          <SlotStatus>[
-            SlotStatus.booked,
-            SlotStatus.selected,
-            SlotStatus.selected,
-            SlotStatus.available,
-          ],
-          <SlotStatus>[
-            SlotStatus.available,
-            SlotStatus.holding,
-            SlotStatus.available,
-            SlotStatus.booked,
-          ],
-        ];
-      case '2026-12-29':
-        return const <List<SlotStatus>>[
-          <SlotStatus>[
-            SlotStatus.booked,
-            SlotStatus.available,
-            SlotStatus.available,
-            SlotStatus.holding,
-          ],
-          <SlotStatus>[
-            SlotStatus.available,
-            SlotStatus.booked,
-            SlotStatus.available,
-            SlotStatus.available,
-          ],
-          <SlotStatus>[
-            SlotStatus.holding,
-            SlotStatus.available,
-            SlotStatus.booked,
-            SlotStatus.available,
-          ],
-        ];
-      case '2026-12-30':
-        return const <List<SlotStatus>>[
-          <SlotStatus>[
-            SlotStatus.available,
-            SlotStatus.available,
-            SlotStatus.booked,
-            SlotStatus.booked,
-          ],
-          <SlotStatus>[
-            SlotStatus.holding,
-            SlotStatus.available,
-            SlotStatus.available,
-            SlotStatus.available,
-          ],
-          <SlotStatus>[
-            SlotStatus.available,
-            SlotStatus.booked,
-            SlotStatus.holding,
-            SlotStatus.available,
-          ],
-        ];
-      case '2026-12-31':
-        return const <List<SlotStatus>>[
-          <SlotStatus>[
-            SlotStatus.booked,
-            SlotStatus.booked,
-            SlotStatus.holding,
-            SlotStatus.available,
-          ],
-          <SlotStatus>[
-            SlotStatus.available,
-            SlotStatus.holding,
-            SlotStatus.booked,
-            SlotStatus.available,
-          ],
-          <SlotStatus>[
-            SlotStatus.available,
-            SlotStatus.available,
-            SlotStatus.available,
-            SlotStatus.booked,
-          ],
-        ];
-      default:
-        return const <List<SlotStatus>>[
-          <SlotStatus>[
-            SlotStatus.available,
-            SlotStatus.holding,
-            SlotStatus.available,
-            SlotStatus.available,
-          ],
-          <SlotStatus>[
-            SlotStatus.available,
-            SlotStatus.available,
-            SlotStatus.booked,
-            SlotStatus.available,
-          ],
-          <SlotStatus>[
-            SlotStatus.booked,
-            SlotStatus.available,
-            SlotStatus.available,
-            SlotStatus.holding,
-          ],
-        ];
-    }
   }
 }
