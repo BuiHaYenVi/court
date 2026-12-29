@@ -17,6 +17,11 @@ class VenueRoutes {
 
   Router get router {
     final Router router = Router();
+    register(router);
+    return router;
+  }
+
+  void register(Router router) {
 
     final Handler listHandler = const Pipeline()
         .addMiddleware(optionalAuthMiddleware(jwtSecret: _jwtSecret))
@@ -43,8 +48,6 @@ class VenueRoutes {
       return _handleToggleFavorite(request, idOrSlug);
     });
     router.post('/venues/<id>/favorite', favoriteHandler);
-
-    return router;
   }
 
   Future<Response> _handleListVenues(Request request) async {

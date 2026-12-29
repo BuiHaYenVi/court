@@ -95,11 +95,24 @@ class _CourtDetailScreenState extends State<CourtDetailScreen> {
       selectedSlots: provider.selectedSlots,
     );
 
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
+    final String? result = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
         builder: (_) => BookingPaymentScreen(holdRequest: holdRequest),
       ),
     );
+    if (!mounted) {
+      return;
+    }
+    if (result == BookingPaymentScreen.conflictResult) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Khung giờ này vừa có người khác giữ hoặc đặt.'),
+          ),
+        );
+      await provider.retrySlots();
+    }
   }
 
   @override

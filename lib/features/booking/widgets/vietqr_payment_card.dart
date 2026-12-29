@@ -25,6 +25,8 @@ class VietQrPaymentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool hasQrUrl = payment.vietQrUrl.trim().isNotEmpty;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -81,18 +83,49 @@ class VietQrPaymentCard extends StatelessWidget {
                   width: 1.4,
                 ),
               ),
-              child: const Column(
+              child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   SizedBox(
-                    width: 164,
-                    height: 164,
-                    child: CustomPaint(
-                      painter: _VietQrPainter(),
-                    ),
+                    width: 220,
+                    height: 220,
+                    child: hasQrUrl
+                        ? Image.network(
+                            payment.vietQrUrl,
+                            fit: BoxFit.contain,
+                            loadingBuilder: (
+                              BuildContext context,
+                              Widget child,
+                              ImageChunkEvent? loadingProgress,
+                            ) {
+                              if (loadingProgress == null) {
+                                return child;
+                              }
+                              return const Center(
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.4,
+                                  color: AppColors.primary,
+                                ),
+                              );
+                            },
+                            errorBuilder: (
+                              BuildContext context,
+                              Object error,
+                              StackTrace? stackTrace,
+                            ) {
+                              return const _QrFallbackPlaceholder(
+                                message:
+                                    'Không tải được ảnh QR.\nBạn vẫn có thể chuyển khoản theo thông tin bên dưới.',
+                              );
+                            },
+                          )
+                        : const _QrFallbackPlaceholder(
+                            message:
+                                'Chưa có ảnh VietQR.\nVui lòng chuyển khoản theo thông tin bên dưới.',
+                          ),
                   ),
-                  SizedBox(height: 12),
-                  Text(
+                  const SizedBox(height: 10),
+                  const Text(
                     'Quét mã bằng ứng dụng ngân hàng bất kỳ',
                     style: AppTextStyles.priceCaption,
                     textAlign: TextAlign.center,
@@ -123,6 +156,21 @@ class VietQrPaymentCard extends StatelessWidget {
             valueColor: AppColors.primaryDark,
             trailing: _CopyActionButton(onTap: onCopyTransferContent),
           ),
+          if (paymentStatus == PaymentStatus.confirmed &&
+              payment.qrToken != null &&
+              payment.qrToken!.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 10),
+            _TransferInfoTile(
+              label: 'Mã vé QR Check-in',
+              value: payment.qrToken!,
+              valueColor: AppColors.primaryDark,
+              trailing: const Icon(
+                Icons.verified_rounded,
+                size: 20,
+                color: AppColors.primary,
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           _PaymentWebhookBanner(
             paymentStatus: paymentStatus,
@@ -130,6 +178,39 @@ class VietQrPaymentCard extends StatelessWidget {
             onTap: paymentStatus == PaymentStatus.pending
                 ? onCheckPaymentTap
                 : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QrFallbackPlaceholder extends StatelessWidget {
+  const _QrFallbackPlaceholder({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: const BoxDecoration(
+        color: AppColors.inputFill,
+        borderRadius: AppRadius.inputBorder,
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          const Icon(
+            Icons.qr_code_2_rounded,
+            size: 56,
+            color: AppColors.textMuted,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            message,
+            style: AppTextStyles.priceCaption,
+            textAlign: TextAlign.center,
           ),
         ],
       ),
@@ -255,9 +336,9 @@ class _PaymentWebhookBanner extends StatelessWidget {
 
     final String message = switch (paymentStatus) {
       PaymentStatus.pending =>
-        'Đang chờ hệ thống tự động xác nhận chuyển khoản (10–30 giây)',
+        'Đang tự động kiểm tra chuyển khoản (chạm để kiểm tra ngay)',
       PaymentStatus.confirmed =>
-        'Hệ thống đã tự động xác nhận thanh toán thành công!',
+        'Thanh toán thành công! Sân của bạn đã được xác nhận.',
       PaymentStatus.expired =>
         'Đã hết thời gian giữ chỗ. Vui lòng chọn lại khung giờ mới.',
     };
@@ -315,146 +396,4 @@ class _PaymentWebhookBanner extends StatelessWidget {
       ),
     );
   }
-}
-
-class _VietQrPainter extends CustomPainter {
-  const _VietQrPainter();
-
-  static const int _gridSize = 15;
-
-  static const List<List<int>> _dataModules = <List<int>>[
-    <int>[6, 1],
-    <int>[8, 1],
-    <int>[7, 2],
-    <int>[6, 3],
-    <int>[8, 4],
-    <int>[1, 6],
-    <int>[3, 6],
-    <int>[4, 6],
-    <int>[10, 6],
-    <int>[12, 6],
-    <int>[13, 6],
-    <int>[2, 7],
-    <int>[4, 7],
-    <int>[11, 7],
-    <int>[13, 7],
-    <int>[1, 8],
-    <int>[3, 8],
-    <int>[10, 8],
-    <int>[12, 8],
-    <int>[14, 8],
-    <int>[6, 10],
-    <int>[8, 10],
-    <int>[10, 10],
-    <int>[12, 10],
-    <int>[13, 10],
-    <int>[7, 11],
-    <int>[9, 11],
-    <int>[11, 11],
-    <int>[14, 11],
-    <int>[6, 12],
-    <int>[8, 12],
-    <int>[10, 12],
-    <int>[12, 12],
-    <int>[13, 12],
-    <int>[7, 13],
-    <int>[11, 13],
-    <int>[14, 13],
-    <int>[6, 14],
-    <int>[9, 14],
-    <int>[10, 14],
-    <int>[13, 14],
-  ];
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final double cell = size.width / _gridSize;
-    final Paint darkPaint = Paint()..color = AppColors.textPrimary;
-    final Paint surfacePaint = Paint()..color = AppColors.surface;
-    final Paint accentPaint = Paint()..color = AppColors.primaryDark;
-
-    _drawFinder(canvas, 0, 0, cell, darkPaint, surfacePaint);
-    _drawFinder(canvas, 10, 0, cell, darkPaint, surfacePaint);
-    _drawFinder(canvas, 0, 10, cell, darkPaint, surfacePaint);
-
-    for (final List<int> coords in _dataModules) {
-      final Rect rect = Rect.fromLTWH(
-        coords[0] * cell + 0.6,
-        coords[1] * cell + 0.6,
-        cell - 1.2,
-        cell - 1.2,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, const Radius.circular(2.5)),
-        darkPaint,
-      );
-    }
-
-    final Rect centerOuter = Rect.fromLTWH(
-      6 * cell,
-      6 * cell,
-      3 * cell,
-      3 * cell,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(centerOuter, const Radius.circular(6)),
-      accentPaint,
-    );
-
-    final Rect centerInner = Rect.fromLTWH(
-      6.85 * cell,
-      6.85 * cell,
-      1.3 * cell,
-      1.3 * cell,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(centerInner, const Radius.circular(2.5)),
-      surfacePaint,
-    );
-  }
-
-  void _drawFinder(
-    Canvas canvas,
-    int startCol,
-    int startRow,
-    double cell,
-    Paint darkPaint,
-    Paint surfacePaint,
-  ) {
-    final Rect outer = Rect.fromLTWH(
-      startCol * cell,
-      startRow * cell,
-      5 * cell,
-      5 * cell,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(outer, const Radius.circular(6)),
-      darkPaint,
-    );
-
-    final Rect middle = Rect.fromLTWH(
-      (startCol + 0.85) * cell,
-      (startRow + 0.85) * cell,
-      3.3 * cell,
-      3.3 * cell,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(middle, const Radius.circular(3.5)),
-      surfacePaint,
-    );
-
-    final Rect inner = Rect.fromLTWH(
-      (startCol + 1.65) * cell,
-      (startRow + 1.65) * cell,
-      1.7 * cell,
-      1.7 * cell,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(inner, const Radius.circular(2)),
-      darkPaint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
