@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../../../core/constants/user_role.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_radius.dart';
+import '../../../core/theme/app_text_styles.dart';
 import '../../booking/providers/booking_payment_provider.dart';
 import '../../booking/providers/booking_provider.dart';
 import '../../booking/screens/court_detail_screen.dart';
@@ -15,14 +17,16 @@ import '../../player_home/models/court_model.dart';
 import '../../player_home/providers/player_home_provider.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/favorite_courts_preview_card.dart';
+import '../widgets/guest_profile_view.dart';
 import '../widgets/notification_settings_card.dart';
 import '../widgets/profile_header_card.dart';
-import '../widgets/role_switcher_card.dart';
+import 'login_screen.dart';
+import 'register_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
-  void _handleSwitchRole(BuildContext context, UserRole targetRole) {
+  void _handleLogout(BuildContext context) {
     final AuthProvider authProvider = context.read<AuthProvider>();
     final PlayerHomeProvider playerHomeProvider =
         context.read<PlayerHomeProvider>();
@@ -39,8 +43,7 @@ class ProfileScreen extends StatelessWidget {
     final OwnerStatsProvider ownerStatsProvider =
         context.read<OwnerStatsProvider>();
 
-    authProvider.switchRole(
-      targetRole,
+    authProvider.logout(
       onClearRoleState: () {
         playerHomeProvider.resetState();
         bookingProvider.resetState();
@@ -66,8 +69,32 @@ class ProfileScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final AuthProvider authProvider = context.watch<AuthProvider>();
     final UserRole currentRole = authProvider.currentRole;
-    final UserRole nextRole =
-        currentRole == UserRole.player ? UserRole.owner : UserRole.player;
+
+    if (authProvider.isGuest) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        body: SafeArea(
+          bottom: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const Text(
+                  'Tài khoản',
+                  style: AppTextStyles.screenHeaderTitle,
+                ),
+                const SizedBox(height: 16),
+                GuestProfileView(
+                  onLoginTap: () => LoginScreen.show(context),
+                  onRegisterTap: () => RegisterScreen.show(context),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -87,23 +114,38 @@ class ProfileScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    RoleSwitcherCard(
-                      currentRole: currentRole,
-                      onSwitchTap: () => _handleSwitchRole(context, nextRole),
-                    ),
                     if (authProvider.isPlayer) ...<Widget>[
-                      const SizedBox(height: 16),
                       _PlayerFavoritesPreviewSection(
                         onCourtTap: (CourtModel court) =>
                             _openCourtDetail(context, court),
                       ),
+                      const SizedBox(height: 16),
                     ],
-                    const SizedBox(height: 16),
                     NotificationSettingsCard(
                       remindBeforeOneHour: authProvider.remindBeforeOneHour,
                       goldenHourOffers: authProvider.goldenHourOffers,
                       onRemindChanged: authProvider.setRemindBeforeOneHour,
                       onGoldenHourChanged: authProvider.setGoldenHourOffers,
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () => _handleLogout(context),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.error,
+                          side: const BorderSide(
+                            color: AppColors.slotBookedBorder,
+                          ),
+                          backgroundColor: AppColors.surface,
+                          minimumSize: const Size(double.infinity, 48),
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: AppRadius.buttonBorder,
+                          ),
+                        ),
+                        icon: const Icon(Icons.logout_rounded, size: 18),
+                        label: const Text('Đăng xuất'),
+                      ),
                     ),
                   ],
                 ),

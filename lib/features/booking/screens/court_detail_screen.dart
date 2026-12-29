@@ -6,6 +6,8 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/app_empty_view.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/app_loading_view.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../../auth/screens/login_screen.dart';
 import '../models/booking_payment_model.dart';
 import '../models/court_detail_model.dart';
 import '../providers/booking_provider.dart';
@@ -53,13 +55,38 @@ class _CourtDetailScreenState extends State<CourtDetailScreen> {
       );
   }
 
-  void _handleContinueBooking(BookingProvider provider) {
+  Future<void> _handleFavoriteTap(BookingProvider provider) async {
+    final AuthProvider authProvider = context.read<AuthProvider>();
+    if (authProvider.isGuest) {
+      final bool loggedIn = await LoginScreen.show(context);
+      if (!mounted || !loggedIn) {
+        return;
+      }
+      if (context.read<AuthProvider>().isOwner) {
+        return;
+      }
+    }
+    await provider.toggleFavorite();
+  }
+
+  Future<void> _handleContinueBooking(BookingProvider provider) async {
     final CourtDetailModel? courtDetail = provider.courtDetail;
     final BookingDateOption? selectedDate = provider.selectedDate;
     if (courtDetail == null ||
         selectedDate == null ||
         provider.selectedSlots.isEmpty) {
       return;
+    }
+
+    final AuthProvider authProvider = context.read<AuthProvider>();
+    if (authProvider.isGuest) {
+      final bool loggedIn = await LoginScreen.show(context);
+      if (!mounted || !loggedIn) {
+        return;
+      }
+      if (context.read<AuthProvider>().isOwner) {
+        return;
+      }
     }
 
     final BookingHoldRequest holdRequest = BookingHoldRequest(
@@ -173,7 +200,7 @@ class _CourtDetailScreenState extends State<CourtDetailScreen> {
                   isFavorite: courtDetail.isFavorite,
                   onBackTap: () => Navigator.of(context).pop(),
                   onShareTap: () => _handleShareTap(courtDetail),
-                  onFavoriteTap: provider.toggleFavorite,
+                  onFavoriteTap: () => _handleFavoriteTap(provider),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
