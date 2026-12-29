@@ -73,25 +73,41 @@ class TimeSlotItem {
     required this.timeLabel,
     required this.price,
     required this.status,
+    this.courtId = '',
+    this.startHour = 0,
   });
 
   final String id;
+  final String courtId;
   final String courtName;
   final String timeLabel;
+  final int startHour;
   final int price;
   final SlotStatus status;
 
+  int get resolvedStartHour {
+    if (startHour > 0) {
+      return startHour;
+    }
+    final List<String> parts = timeLabel.split(':');
+    return parts.isEmpty ? 0 : (int.tryParse(parts.first) ?? 0);
+  }
+
   TimeSlotItem copyWith({
     String? id,
+    String? courtId,
     String? courtName,
     String? timeLabel,
+    int? startHour,
     int? price,
     SlotStatus? status,
   }) {
     return TimeSlotItem(
       id: id ?? this.id,
+      courtId: courtId ?? this.courtId,
       courtName: courtName ?? this.courtName,
       timeLabel: timeLabel ?? this.timeLabel,
+      startHour: startHour ?? this.startHour,
       price: price ?? this.price,
       status: status ?? this.status,
     );
@@ -100,10 +116,16 @@ class TimeSlotItem {
   factory TimeSlotItem.fromJson(Map<String, dynamic> json) {
     final String courtName = json['courtName'] as String? ?? '';
     final String timeLabel = json['timeLabel'] as String? ?? '';
+    final int? parsedHour = (json['startHour'] as num?)?.toInt();
+    final int fallbackHour =
+        int.tryParse(timeLabel.split(':').first) ?? 0;
+
     return TimeSlotItem(
       id: json['id'] as String? ?? '${courtName}_$timeLabel',
+      courtId: json['courtId'] as String? ?? '',
       courtName: courtName,
       timeLabel: timeLabel,
+      startHour: parsedHour ?? fallbackHour,
       price: (json['price'] as num?)?.toInt() ?? 0,
       status: SlotStatus.fromApiValue(json['status'] as String? ?? ''),
     );
@@ -112,8 +134,10 @@ class TimeSlotItem {
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
       'id': id,
+      'courtId': courtId,
       'courtName': courtName,
       'timeLabel': timeLabel,
+      'startHour': resolvedStartHour,
       'price': price,
       'status': status.apiValue,
     };

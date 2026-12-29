@@ -7,11 +7,14 @@ import 'package:sportbooking_api/config/app_config.dart';
 import 'package:sportbooking_api/config/database.dart';
 import 'package:sportbooking_api/middleware/http_middleware.dart';
 import 'package:sportbooking_api/repositories/auth_repository.dart';
+import 'package:sportbooking_api/repositories/booking_repository.dart';
 import 'package:sportbooking_api/repositories/venue_repository.dart';
 import 'package:sportbooking_api/routes/auth_routes.dart';
+import 'package:sportbooking_api/routes/booking_routes.dart';
 import 'package:sportbooking_api/routes/health_routes.dart';
 import 'package:sportbooking_api/routes/venue_routes.dart';
 import 'package:sportbooking_api/services/auth_service.dart';
+import 'package:sportbooking_api/services/booking_service.dart';
 import 'package:sportbooking_api/services/venue_service.dart';
 import 'package:sportbooking_api/utils/password_hasher.dart';
 
@@ -31,18 +34,26 @@ Future<void> main() async {
   final VenueRepository venueRepository = VenueRepository(database: database);
   final VenueService venueService = VenueService(repository: venueRepository);
 
+  final BookingRepository bookingRepository =
+      BookingRepository(database: database);
+  final BookingService bookingService = BookingService(
+    repository: bookingRepository,
+    config: config,
+  );
+
+  final Router v1Router = Router();
+  VenueRoutes(service: venueService, jwtSecret: config.jwtSecret)
+      .register(v1Router);
+  BookingRoutes(service: bookingService, jwtSecret: config.jwtSecret)
+      .register(v1Router);
+
   final Router rootRouter = Router()
     ..mount('/', HealthRoutes(database: database).router.call)
     ..mount(
       '/v1/auth/',
       AuthRoutes(service: authService, jwtSecret: config.jwtSecret).router.call,
     )
-    ..mount(
-      '/v1/',
-      VenueRoutes(service: venueService, jwtSecret: config.jwtSecret)
-          .router
-          .call,
-    );
+    ..mount('/v1/', v1Router.call);
 
   final Handler handler = const Pipeline()
       .addMiddleware(logRequests())

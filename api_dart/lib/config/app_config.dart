@@ -14,6 +14,10 @@ class AppConfig {
     required this.passwordSalt,
     required this.vietqrWebhookSecret,
     required this.holdDurationMinutes,
+    required this.bankBin,
+    required this.bankName,
+    required this.bankAccountNo,
+    required this.bankAccountName,
   });
 
   final String host;
@@ -28,6 +32,10 @@ class AppConfig {
   final String passwordSalt;
   final String vietqrWebhookSecret;
   final int holdDurationMinutes;
+  final String bankBin;
+  final String bankName;
+  final String bankAccountNo;
+  final String bankAccountName;
 
   factory AppConfig.load() {
     final DotEnv env = DotEnv(includePlatformEnvironment: true)..load();
@@ -55,6 +63,10 @@ class AppConfig {
           read('VIETQR_WEBHOOK_SECRET', 'change_me_dev_webhook_secret'),
       holdDurationMinutes:
           int.tryParse(read('HOLD_DURATION_MINUTES', '10')) ?? 10,
+      bankBin: read('BANK_BIN', '970422'),
+      bankName: read('BANK_NAME', 'MB Bank (Quân Đội)'),
+      bankAccountNo: read('BANK_ACCOUNT_NO', ''),
+      bankAccountName: read('BANK_ACCOUNT_NAME', 'SPORTBOOKING'),
     );
   }
 }

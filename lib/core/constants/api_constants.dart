@@ -25,9 +25,9 @@ class ApiConstants {
   static const String bookingHoldEndpoint = '/bookings/hold';
   static const String myBookingsEndpoint = '/bookings/me';
   static const String paymentsEndpoint = '/payments';
-  static const String paymentWebhookEndpoint = '/payments/vietqr/webhook';
-  static String paymentStatusEndpoint(String bookingCode) =>
-      '/payments/$bookingCode/status';
+  static const String paymentWebhookEndpoint = '/payments/vietqr-webhook';
+  static String bookingPaymentStatusEndpoint(String bookingId) =>
+      '/bookings/$bookingId/payment-status';
 
   static const String ownerScheduleEndpoint = '/owner/schedule';
   static const String ownerScheduleLockEndpoint = '/owner/schedule/lock';

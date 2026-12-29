@@ -1,6 +1,4 @@
 import '../../../core/constants/api_constants.dart';
-import '../../../core/constants/app_constants.dart';
-import '../../../core/constants/sport_type.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../models/booking_payment_model.dart';
@@ -9,13 +7,13 @@ import '../models/court_detail_model.dart';
 class BookingService {
   BookingService({
     required this._apiClient,
-    Duration? mockDelay,
+    this.mockDelay,
     this.simulateError = false,
     this.simulateEmptySlots = false,
-  }) : _mockDelay = mockDelay ?? AppConstants.mockApiDelay;
+  });
 
   final ApiClient _apiClient;
-  final Duration _mockDelay;
+  final Duration? mockDelay;
   final bool simulateError;
   final bool simulateEmptySlots;
 
@@ -52,6 +50,9 @@ class BookingService {
   }
 
   Future<CourtDetailModel> fetchCourtDetail(String courtId) async {
+    if (mockDelay != null && mockDelay! > Duration.zero) {
+      await Future<void>.delayed(mockDelay!);
+    }
     if (simulateError) {
       throw const ApiException(
         message: 'Không thể tải thông tin chi tiết sân. Vui lòng thử lại.',
@@ -83,8 +84,8 @@ class BookingService {
         parsedDates.add(
           BookingDateOption(
             id: id,
-            weekdayLabel:
-                item['weekdayLabel'] as String? ?? _weekdayShortLabel(date.weekday),
+            weekdayLabel: item['weekdayLabel'] as String? ??
+                _weekdayShortLabel(date.weekday),
             dayLabel: item['dayLabel'] as String? ??
                 date.day.toString().padLeft(2, '0'),
             monthYearLabel: item['monthYearLabel'] as String? ??
@@ -107,12 +108,14 @@ class BookingService {
     required String courtId,
     required String dateId,
   }) async {
+    if (mockDelay != null && mockDelay! > Duration.zero) {
+      await Future<void>.delayed(mockDelay!);
+    }
     if (simulateError) {
       throw const ApiException(
         message: 'Không thể tải lịch khung giờ. Vui lòng thử lại.',
       );
     }
-
     if (simulateEmptySlots) {
       return const <TimeSlotItem>[];
     }
@@ -157,8 +160,6 @@ class BookingService {
   Future<BookingPaymentModel> createBookingHold(
     BookingHoldRequest? request,
   ) async {
-    await Future<void>.delayed(_mockDelay);
-
     if (simulateError) {
       throw const ApiException(
         message: 'Không thể khởi tạo phiên giữ sân. Vui lòng thử lại.',
@@ -166,60 +167,44 @@ class BookingService {
     }
 
     if (request == null || request.selectedSlots.isEmpty) {
-      return const BookingPaymentModel(
-        bookingCode: 'SB-TEMP',
-        courtName: 'Sân Cầu Lông Phú Thọ Arena',
-        sportType: SportType.badminton,
-        playDateLabel: '',
-        courtAndTimeLabel: '',
-        totalPrice: 0,
-        depositAmount: 0,
-        bankName: 'MB Bank (Quân Đội)',
-        accountHolder: 'SPORTBOOKING',
-        accountNumber: '0901234567',
-        transferContent: 'SBTEMP',
-        remainingSeconds: 600,
-        paymentStatus: PaymentStatus.pending,
+      throw const ApiException(
+        message: 'Vui lòng chọn ít nhất một khung giờ để giữ sân.',
       );
     }
 
-    final int totalPrice = request.selectedSlots.fold<int>(
-      0,
-      (int sum, TimeSlotItem slot) => sum + slot.price,
-    );
-    final int depositAmount = (totalPrice / 2).round();
+    final Map<String, dynamic> payload = <String, dynamic>{
+      'venueId': request.courtDetail.id,
+      'playDate': request.selectedDate.id,
+      'slots': request.selectedSlots
+          .map(
+            (TimeSlotItem slot) => <String, dynamic>{
+              'courtId': slot.courtId,
+              'startHour': slot.resolvedStartHour,
+            },
+          )
+          .toList(growable: false),
+    };
 
-    return BookingPaymentModel(
-      bookingCode: 'ONTO-8492',
-      courtName: request.courtDetail.name,
-      sportType: request.courtDetail.sportType,
-      playDateLabel: _formatPlayDate(request.selectedDate.date),
-      courtAndTimeLabel: _formatCourtAndTime(request.selectedSlots),
-      totalPrice: totalPrice,
-      depositAmount: depositAmount,
-      bankName: 'MB Bank (Quân Đội)',
-      accountHolder: 'SPORTBOOKING',
-      accountNumber: '0901234567',
-      transferContent: 'ONTO8492',
-      remainingSeconds: 600,
-      paymentStatus: PaymentStatus.pending,
+    final Map<String, dynamic> response = await _apiClient.post(
+      ApiConstants.bookingHoldEndpoint,
+      body: payload,
     );
+    return BookingPaymentModel.fromJson(response);
   }
 
-  Future<PaymentStatus> checkPaymentWebhook(String bookingCode) async {
-    await Future<void>.delayed(_mockDelay);
-
+  Future<BookingPaymentStatusResponse> checkPaymentStatus(
+    String bookingId,
+  ) async {
     if (simulateError) {
       throw const ApiException(
         message: 'Chưa thể kiểm tra trạng thái giao dịch. Vui lòng thử lại.',
       );
     }
 
-    if (bookingCode.trim().isEmpty) {
-      return PaymentStatus.pending;
-    }
-
-    return PaymentStatus.confirmed;
+    final Map<String, dynamic> response = await _apiClient.get(
+      ApiConstants.bookingPaymentStatusEndpoint(bookingId),
+    );
+    return BookingPaymentStatusResponse.fromJson(response);
   }
 
   String _formatDateId(DateTime date) {
@@ -238,65 +223,5 @@ class BookingService {
       DateTime.saturday => 'T7',
       _ => 'CN',
     };
-  }
-
-  String _formatPlayDate(DateTime date) {
-    final String weekday = switch (date.weekday) {
-      DateTime.monday => 'Thứ 2',
-      DateTime.tuesday => 'Thứ 3',
-      DateTime.wednesday => 'Thứ 4',
-      DateTime.thursday => 'Thứ 5',
-      DateTime.friday => 'Thứ 6',
-      DateTime.saturday => 'Thứ 7',
-      _ => 'Chủ nhật',
-    };
-    final String day = date.day.toString().padLeft(2, '0');
-    final String month = date.month.toString().padLeft(2, '0');
-    return '$weekday, $day/$month/${date.year}';
-  }
-
-  String _formatCourtAndTime(List<TimeSlotItem> slots) {
-    final Map<String, List<int>> groupedHours = <String, List<int>>{};
-    for (final TimeSlotItem slot in slots) {
-      final int? hour = _parseHour(slot.timeLabel);
-      if (hour == null) {
-        continue;
-      }
-      groupedHours.putIfAbsent(slot.courtName, () => <int>[]).add(hour);
-    }
-
-    final List<String> segments = <String>[];
-    for (final MapEntry<String, List<int>> entry in groupedHours.entries) {
-      final List<int> hours = List<int>.from(entry.value)..sort();
-      final List<String> ranges = <String>[];
-      int rangeStart = hours.first;
-      int rangeEnd = rangeStart + 1;
-
-      for (int i = 1; i < hours.length; i++) {
-        if (hours[i] == rangeEnd) {
-          rangeEnd = hours[i] + 1;
-        } else {
-          ranges.add('${_formatHour(rangeStart)} - ${_formatHour(rangeEnd)}');
-          rangeStart = hours[i];
-          rangeEnd = rangeStart + 1;
-        }
-      }
-      ranges.add('${_formatHour(rangeStart)} - ${_formatHour(rangeEnd)}');
-      segments.add('${entry.key} • ${ranges.join(', ')}');
-    }
-
-    return segments.join(' | ');
-  }
-
-  int? _parseHour(String timeLabel) {
-    final List<String> parts = timeLabel.split(':');
-    if (parts.isEmpty) {
-      return null;
-    }
-    return int.tryParse(parts.first);
-  }
-
-  String _formatHour(int hour) {
-    return '${hour.toString().padLeft(2, '0')}:00';
   }
 }

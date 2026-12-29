@@ -21,22 +21,32 @@ class BookingPaymentScreen extends StatefulWidget {
 
   final BookingHoldRequest? holdRequest;
 
+  static const String conflictResult = 'conflict';
+
   @override
   State<BookingPaymentScreen> createState() => _BookingPaymentScreenState();
 }
 
 class _BookingPaymentScreenState extends State<BookingPaymentScreen> {
   late final BookingPaymentProvider _paymentProvider;
+  bool _hasHandledConflict = false;
 
   @override
   void initState() {
     super.initState();
     _paymentProvider = context.read<BookingPaymentProvider>();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) {
         return;
       }
-      _paymentProvider.initializePayment(widget.holdRequest);
+      await _paymentProvider.initializePayment(widget.holdRequest);
+      if (!mounted || _hasHandledConflict) {
+        return;
+      }
+      if (_paymentProvider.isConflictError) {
+        _hasHandledConflict = true;
+        Navigator.of(context).pop(BookingPaymentScreen.conflictResult);
+      }
     });
   }
 

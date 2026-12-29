@@ -208,8 +208,10 @@ ApiClient _createMockApiClient() {
                   : 'available');
           slots.add(<String, dynamic>{
             'id': '${dateId}_${courtName}_$timeLabel',
+            'courtId': 'court_id_$courtName',
             'courtName': courtName,
             'timeLabel': timeLabel,
+            'startHour': int.parse(timeLabel.split(':').first),
             'price': price,
             'status': status,
           });
@@ -221,6 +223,55 @@ ApiClient _createMockApiClient() {
         'date': dateId,
         'pricePerHour': price,
         'slots': slots,
+      });
+    }
+
+    if (request.method == 'POST' && path.endsWith('/bookings/hold')) {
+      if (!isPlayerAuth) {
+        return jsonRes(401, <String, dynamic>{
+          'code': 'UNAUTHORIZED',
+          'message': 'Vui lòng đăng nhập để thực hiện thao tác này.',
+        });
+      }
+      final DateTime expiresAt =
+          DateTime.now().toUtc().add(const Duration(minutes: 10));
+      return jsonRes(201, <String, dynamic>{
+        'bookingId': 'booking_mock_1',
+        'bookingCode': 'SB8F3A21',
+        'courtName': 'Sân Cầu Lông Phú Thọ Arena',
+        'sportType': 'badminton',
+        'playDateLabel': 'Thứ 3, 29/12/2026',
+        'courtAndTimeLabel': 'Sân 1 • 17:00 - 18:00',
+        'totalPrice': 110000,
+        'depositAmount': 55000,
+        'bankBin': '970422',
+        'bankName': 'MB Bank (Quân Đội)',
+        'accountHolder': 'SPORTBOOKING',
+        'accountNumber': '0901234567',
+        'transferContent': 'SB8F3A21',
+        'vietQrUrl': '',
+        'expiresAt': expiresAt.toIso8601String(),
+        'remainingSeconds': 600,
+        'paymentStatus': 'pending',
+        'bookingStatus': 'holding',
+      });
+    }
+
+    final RegExp paymentStatusRegex =
+        RegExp(r'/bookings/([^/]+)/payment-status$');
+    final RegExpMatch? statusMatch = paymentStatusRegex.firstMatch(path);
+    if (request.method == 'GET' && statusMatch != null) {
+      return jsonRes(200, <String, dynamic>{
+        'bookingId': statusMatch.group(1)!,
+        'bookingCode': 'SB8F3A21',
+        'status': 'holding',
+        'totalPrice': 110000,
+        'depositAmount': 55000,
+        'expiresAt': DateTime.now()
+            .toUtc()
+            .add(const Duration(minutes: 10))
+            .toIso8601String(),
+        'remainingSeconds': 600,
       });
     }
 
