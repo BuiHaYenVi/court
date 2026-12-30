@@ -881,6 +881,99 @@ class OwnerRepository {
     });
   }
 
+  Future<Map<String, dynamic>> updateVenue({
+    required String ownerId,
+    required String venueIdOrSlug,
+    String? name,
+    int? basePrice,
+    int? peakStartHour,
+    int? peakPricePerHour,
+    String? bankCode,
+    String? bankAccountNo,
+    String? bankAccountName,
+  }) async {
+    return _database.pool.runTx((TxSession session) async {
+      final OwnerVenueRecord venue = await _requireOwnedVenueTx(
+        session,
+        venueIdOrSlug: venueIdOrSlug,
+        ownerId: ownerId,
+      );
+
+      final Result rows = await session.execute(
+        Sql.named('''
+          UPDATE venues
+          SET name = COALESCE(@name, name),
+              base_price = COALESCE(@basePrice, base_price),
+              peak_start_hour = @peakStartHour,
+              peak_price_per_hour = @peakPricePerHour,
+              bank_code = COALESCE(@bankCode, bank_code),
+              bank_account_no = COALESCE(@bankAccountNo, bank_account_no),
+              bank_account_name = COALESCE(@bankAccountName, bank_account_name)
+          WHERE id = @venueId::uuid
+          RETURNING id::text, name, base_price, peak_start_hour, peak_price_per_hour,
+                    COALESCE(bank_code, ''), COALESCE(bank_account_no, ''), COALESCE(bank_account_name, '')
+        '''),
+        parameters: <String, Object?>{
+          'venueId': venue.id,
+          'name': name == null || name.trim().isEmpty ? null : name.trim(),
+          'basePrice': basePrice,
+          'peakStartHour': peakStartHour,
+          'peakPricePerHour': peakPricePerHour,
+          'bankCode': bankCode?.trim(),
+          'bankAccountNo': bankAccountNo?.trim(),
+          'bankAccountName': bankAccountName?.trim(),
+        },
+      );
+
+      final ResultRow row = rows.first;
+      return <String, dynamic>{
+        'id': row[0].toString(),
+        'name': row[1] as String,
+        'pricePerHour': (row[2] as num).toInt(),
+        'peakStartHour': row[3] == null ? null : (row[3] as num).toInt(),
+        'peakPricePerHour': row[4] == null ? null : (row[4] as num).toInt(),
+        'bankCode': row[5] as String,
+        'bankAccountNo': row[6] as String,
+        'bankAccountName': row[7] as String,
+      };
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> listPayoutsForOwner(String ownerId) async {
+    final Result rows = await _database.pool.execute(
+      Sql.named('''
+        SELECT p.id::text, p.venue_id::text, v.name, p.period_start::text, p.period_end::text,
+               p.booking_count, p.gross_deposit, p.refund_amount,
+               p.commission_amount, p.net_payout, p.status, p.paid_at, p.created_at
+        FROM payouts p
+        JOIN venues v ON v.id = p.venue_id
+        WHERE p.owner_id = @ownerId::uuid
+        ORDER BY p.created_at DESC
+      '''),
+      parameters: <String, Object?>{'ownerId': ownerId.trim()},
+    );
+
+    return rows.map((ResultRow row) {
+      return <String, dynamic>{
+        'id': row[0].toString(),
+        'venueId': row[1].toString(),
+        'venueName': row[2] as String,
+        'periodStart': row[3].toString(),
+        'periodEnd': row[4].toString(),
+        'bookingCount': (row[5] as num).toInt(),
+        'grossDeposit': (row[6] as num).toInt(),
+        'refundAmount': (row[7] as num).toInt(),
+        'commissionAmount': (row[8] as num).toInt(),
+        'netPayout': (row[9] as num).toInt(),
+        'status': row[10] as String,
+        'paidAt': row[11] is DateTime
+            ? (row[11] as DateTime).toUtc().toIso8601String()
+            : null,
+        'createdAt': (row[12] as DateTime).toUtc().toIso8601String(),
+      };
+    }).toList(growable: false);
+  }
+
   Future<void> _releaseExpiredHoldsTx(TxSession session) async {
     await session.execute('''
       UPDATE bookings

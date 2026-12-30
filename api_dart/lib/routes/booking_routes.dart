@@ -5,6 +5,7 @@ import 'package:shelf_router/shelf_router.dart';
 
 import '../middleware/auth_middleware.dart';
 import '../middleware/http_middleware.dart';
+import '../repositories/auth_repository.dart';
 import '../repositories/booking_repository.dart';
 import '../services/booking_service.dart';
 
@@ -12,11 +13,14 @@ class BookingRoutes {
   BookingRoutes({
     required BookingService service,
     required String jwtSecret,
+    AuthRepository? authRepository,
   })  : _service = service,
-        _jwtSecret = jwtSecret;
+        _jwtSecret = jwtSecret,
+        _authRepository = authRepository;
 
   final BookingService _service;
   final String _jwtSecret;
+  final AuthRepository? _authRepository;
 
   Router get router {
     final Router router = Router();
@@ -27,13 +31,23 @@ class BookingRoutes {
   void register(Router router) {
 
     final Handler holdHandler = const Pipeline()
-        .addMiddleware(requireAuthMiddleware(jwtSecret: _jwtSecret))
+        .addMiddleware(
+          requireAuthMiddleware(
+            jwtSecret: _jwtSecret,
+            authRepository: _authRepository,
+          ),
+        )
         .addMiddleware(requireRoleMiddleware('player'))
         .addHandler(_handleCreateHold);
     router.post('/bookings/hold', holdHandler);
 
     final Handler paymentStatusHandler = const Pipeline()
-        .addMiddleware(requireAuthMiddleware(jwtSecret: _jwtSecret))
+        .addMiddleware(
+          requireAuthMiddleware(
+            jwtSecret: _jwtSecret,
+            authRepository: _authRepository,
+          ),
+        )
         .addMiddleware(requireRoleMiddleware('player'))
         .addHandler((Request request) {
       final String bookingId = request.params['id'] ?? '';
@@ -42,13 +56,23 @@ class BookingRoutes {
     router.get('/bookings/<id>/payment-status', paymentStatusHandler);
 
     final Handler myBookingsHandler = const Pipeline()
-        .addMiddleware(requireAuthMiddleware(jwtSecret: _jwtSecret))
+        .addMiddleware(
+          requireAuthMiddleware(
+            jwtSecret: _jwtSecret,
+            authRepository: _authRepository,
+          ),
+        )
         .addMiddleware(requireRoleMiddleware('player'))
         .addHandler(_handleListMyBookings);
     router.get('/bookings/me', myBookingsHandler);
 
     final Handler cancelHandler = const Pipeline()
-        .addMiddleware(requireAuthMiddleware(jwtSecret: _jwtSecret))
+        .addMiddleware(
+          requireAuthMiddleware(
+            jwtSecret: _jwtSecret,
+            authRepository: _authRepository,
+          ),
+        )
         .addMiddleware(requireRoleMiddleware('player'))
         .addHandler((Request request) {
       final String bookingId = request.params['id'] ?? '';
@@ -57,7 +81,12 @@ class BookingRoutes {
     router.post('/bookings/<id>/cancel', cancelHandler);
 
     final Handler rescheduleHandler = const Pipeline()
-        .addMiddleware(requireAuthMiddleware(jwtSecret: _jwtSecret))
+        .addMiddleware(
+          requireAuthMiddleware(
+            jwtSecret: _jwtSecret,
+            authRepository: _authRepository,
+          ),
+        )
         .addMiddleware(requireRoleMiddleware('player'))
         .addHandler((Request request) {
       final String bookingId = request.params['id'] ?? '';

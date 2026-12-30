@@ -20,6 +20,8 @@ class VenueRecord {
     required this.openHour,
     required this.closeHour,
     required this.isFavorite,
+    this.peakStartHour,
+    this.peakPricePerHour,
   });
 
   final String id;
@@ -38,6 +40,8 @@ class VenueRecord {
   final int openHour;
   final int closeHour;
   final bool isFavorite;
+  final int? peakStartHour;
+  final int? peakPricePerHour;
 
   Map<String, dynamic> toSummaryJson() {
     return <String, dynamic>{
@@ -78,6 +82,8 @@ class VenueRecord {
       'openHour': openHour,
       'closeHour': closeHour,
       'isFavorite': isFavorite,
+      'peakStartHour': peakStartHour,
+      'peakPricePerHour': peakPricePerHour,
       'courts': courts,
       'refundPolicies': refundPolicies,
       'availableDates': availableDates,
@@ -107,6 +113,12 @@ class VenueRecord {
       openHour: (row[13] as num).toInt(),
       closeHour: (row[14] as num).toInt(),
       isFavorite: row[15] as bool? ?? false,
+      peakStartHour: row.length > 16 && row[16] != null
+          ? (row[16] as num).toInt()
+          : null,
+      peakPricePerHour: row.length > 17 && row[17] != null
+          ? (row[17] as num).toInt()
+          : null,
     );
   }
 }
@@ -206,14 +218,14 @@ class VenueRepository {
     final Map<String, Object?> params = <String, Object?>{};
     if (hasUser) {
       sql.writeln(
-        'EXISTS (SELECT 1 FROM favorites f WHERE f.user_id = @userId::uuid AND f.venue_id = v.id) AS is_favorite',
+        'EXISTS (SELECT 1 FROM favorites f WHERE f.user_id = @userId::uuid AND f.venue_id = v.id) AS is_favorite, v.peak_start_hour, v.peak_price_per_hour',
       );
       params['userId'] = userId.trim();
     } else {
-      sql.writeln('FALSE AS is_favorite');
+      sql.writeln('FALSE AS is_favorite, v.peak_start_hour, v.peak_price_per_hour');
     }
 
-    sql.writeln('FROM venues v WHERE 1 = 1');
+    sql.writeln("FROM venues v WHERE v.approval_status = 'approved'");
 
     if (hasSport) {
       sql.writeln('AND v.sport_type = @sportType');
@@ -270,9 +282,11 @@ class VenueRepository {
           v.amenities,
           v.open_hour,
           v.close_hour,
-          $favoriteExpr
+          $favoriteExpr,
+          v.peak_start_hour,
+          v.peak_price_per_hour
         FROM venues v
-        WHERE $whereClause
+        WHERE $whereClause AND v.approval_status = 'approved'
         LIMIT 1
       '''),
       parameters: params,

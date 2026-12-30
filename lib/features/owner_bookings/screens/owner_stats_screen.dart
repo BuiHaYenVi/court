@@ -20,6 +20,7 @@ import '../providers/owner_bookings_provider.dart';
 import '../providers/owner_qr_provider.dart';
 import '../providers/owner_stats_provider.dart';
 import '../widgets/owner_stats_header.dart';
+import 'owner_venue_settings_screen.dart';
 
 class OwnerStatsScreen extends StatefulWidget {
   const OwnerStatsScreen({super.key});
@@ -255,6 +256,33 @@ class _OwnerStatsScreenState extends State<OwnerStatsScreen> {
               valueStyle: AppTextStyles.kpiValueDanger,
             ),
           ],
+        ),
+        const SizedBox(height: 16),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => OwnerVenueSettingsScreen(
+                    venueId: stats.venueId,
+                    venueName: stats.venueName,
+                  ),
+                ),
+              );
+            },
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primaryDark,
+              side: const BorderSide(color: AppColors.primary),
+              backgroundColor: AppColors.surface,
+              minimumSize: const Size(double.infinity, 46),
+              shape: const RoundedRectangleBorder(
+                borderRadius: AppRadius.buttonBorder,
+              ),
+            ),
+            icon: const Icon(Icons.settings_outlined, size: 18),
+            label: const Text('Cài đặt giá sân, STK & Xem đối soát'),
+          ),
         ),
       ],
     );

@@ -5,17 +5,21 @@ import 'package:shelf_router/shelf_router.dart';
 
 import '../middleware/auth_middleware.dart';
 import '../middleware/http_middleware.dart';
+import '../repositories/auth_repository.dart';
 import '../services/auth_service.dart';
 
 class AuthRoutes {
   AuthRoutes({
     required AuthService service,
     required String jwtSecret,
+    AuthRepository? authRepository,
   })  : _service = service,
-        _jwtSecret = jwtSecret;
+        _jwtSecret = jwtSecret,
+        _authRepository = authRepository;
 
   final AuthService _service;
   final String _jwtSecret;
+  final AuthRepository? _authRepository;
 
   Router get router {
     final Router router = Router();
@@ -24,7 +28,12 @@ class AuthRoutes {
     router.post('/login', _handleLogin);
 
     final Handler profileHandler = const Pipeline()
-        .addMiddleware(requireAuthMiddleware(jwtSecret: _jwtSecret))
+        .addMiddleware(
+          requireAuthMiddleware(
+            jwtSecret: _jwtSecret,
+            authRepository: _authRepository,
+          ),
+        )
         .addHandler(_handleProfile);
     router.get('/profile', profileHandler);
 

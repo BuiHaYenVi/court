@@ -300,6 +300,68 @@ class OwnerService {
     }
   }
 
+  Future<Map<String, dynamic>> updateVenue({
+    required String ownerId,
+    required String venueId,
+    required Map<String, dynamic> body,
+  }) async {
+    final int? basePrice = (body['basePrice'] as num?)?.toInt() ??
+        (body['pricePerHour'] as num?)?.toInt();
+    if (basePrice != null && basePrice <= 0) {
+      throw const OwnerApiException(
+        statusCode: 400,
+        code: 'INVALID_PRICE',
+        message: 'Giá sân cơ bản phải lớn hơn 0.',
+      );
+    }
+
+    final int? peakStartHour = (body['peakStartHour'] as num?)?.toInt();
+    final int? peakPricePerHour = (body['peakPricePerHour'] as num?)?.toInt();
+    if (peakPricePerHour != null && peakPricePerHour <= 0) {
+      throw const OwnerApiException(
+        statusCode: 400,
+        code: 'INVALID_PEAK_PRICE',
+        message: 'Giá giờ cao điểm phải lớn hơn 0.',
+      );
+    }
+
+    try {
+      final Map<String, dynamic> updated = await _repository.updateVenue(
+        ownerId: ownerId,
+        venueIdOrSlug: venueId,
+        name: body['name'] as String?,
+        basePrice: basePrice,
+        peakStartHour: peakStartHour,
+        peakPricePerHour: peakPricePerHour,
+        bankCode: body['bankCode'] as String?,
+        bankAccountNo: body['bankAccountNo'] as String?,
+        bankAccountName: body['bankAccountName'] as String?,
+      );
+      return <String, dynamic>{'venue': updated};
+    } on OwnerNotFoundException catch (error) {
+      throw OwnerApiException(
+        statusCode: 404,
+        code: 'VENUE_NOT_FOUND',
+        message: error.message,
+      );
+    } on OwnerForbiddenException catch (error) {
+      throw OwnerApiException(
+        statusCode: 403,
+        code: 'FORBIDDEN',
+        message: error.message,
+      );
+    }
+  }
+
+  Future<Map<String, dynamic>> listPayouts(String ownerId) async {
+    final List<Map<String, dynamic>> payouts =
+        await _repository.listPayoutsForOwner(ownerId);
+    return <String, dynamic>{
+      'payouts': payouts,
+      'total': payouts.length,
+    };
+  }
+
   String _resolveDate(String? rawDate) {
     final String candidate = (rawDate ?? '').trim();
     if (candidate.isEmpty) {

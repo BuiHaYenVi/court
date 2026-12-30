@@ -3,17 +3,21 @@ import 'package:shelf_router/shelf_router.dart';
 
 import '../middleware/auth_middleware.dart';
 import '../middleware/http_middleware.dart';
+import '../repositories/auth_repository.dart';
 import '../services/venue_service.dart';
 
 class VenueRoutes {
   VenueRoutes({
     required VenueService service,
     required String jwtSecret,
+    AuthRepository? authRepository,
   })  : _service = service,
-        _jwtSecret = jwtSecret;
+        _jwtSecret = jwtSecret,
+        _authRepository = authRepository;
 
   final VenueService _service;
   final String _jwtSecret;
+  final AuthRepository? _authRepository;
 
   Router get router {
     final Router router = Router();
@@ -41,7 +45,12 @@ class VenueRoutes {
     });
 
     final Handler favoriteHandler = const Pipeline()
-        .addMiddleware(requireAuthMiddleware(jwtSecret: _jwtSecret))
+        .addMiddleware(
+          requireAuthMiddleware(
+            jwtSecret: _jwtSecret,
+            authRepository: _authRepository,
+          ),
+        )
         .addMiddleware(requireRoleMiddleware('player'))
         .addHandler((Request request) {
       final String idOrSlug = request.params['id'] ?? '';

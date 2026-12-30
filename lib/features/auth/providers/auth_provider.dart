@@ -29,6 +29,7 @@ class AuthProvider extends ChangeNotifier {
   bool get isGuest => !_isAuthenticated;
   bool get isPlayer => _currentRole == UserRole.player;
   bool get isOwner => _currentRole == UserRole.owner;
+  bool get isAdmin => _currentRole == UserRole.admin;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   bool get remindBeforeOneHour => _remindBeforeOneHour;
@@ -155,6 +156,38 @@ class AuthProvider extends ChangeNotifier {
     onClearRoleState();
     _clearSession();
     _safeNotifyListeners();
+  }
+
+  Future<bool> submitPartnerRequest(Map<String, dynamic> payload) async {
+    _isLoading = true;
+    _errorMessage = null;
+    _safeNotifyListeners();
+    try {
+      await _service.submitPartnerRequest(payload);
+      return true;
+    } on ApiException catch (error) {
+      _errorMessage = error.message;
+      return false;
+    } catch (_) {
+      _errorMessage = 'Không thể gửi hồ sơ đối tác lúc này.';
+      return false;
+    } finally {
+      if (!_isDisposed) {
+        _isLoading = false;
+        _safeNotifyListeners();
+      }
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchMyPartnerRequests() async {
+    if (!_isAuthenticated) {
+      return const <Map<String, dynamic>>[];
+    }
+    try {
+      return await _service.fetchMyPartnerRequests();
+    } catch (_) {
+      return const <Map<String, dynamic>>[];
+    }
   }
 
   void setRemindBeforeOneHour(bool value) {

@@ -6,8 +6,11 @@ import 'core/constants/app_constants.dart';
 import 'core/constants/user_role.dart';
 import 'core/network/api_client.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/admin_navigation_shell.dart';
 import 'core/widgets/owner_navigation_shell.dart';
 import 'core/widgets/player_navigation_shell.dart';
+import 'features/admin/providers/admin_provider.dart';
+import 'features/admin/services/admin_service.dart';
 import 'features/auth/providers/auth_provider.dart';
 import 'features/auth/services/auth_service.dart';
 import 'features/booking/providers/booking_payment_provider.dart';
@@ -54,6 +57,7 @@ class _SportBookingAppState extends State<SportBookingApp> {
   late final MyBookingsService _myBookingsService;
   late final OwnerScheduleService _ownerScheduleService;
   late final OwnerBookingsService _ownerBookingsService;
+  late final AdminService _adminService;
 
   @override
   void initState() {
@@ -70,6 +74,7 @@ class _SportBookingAppState extends State<SportBookingApp> {
         OwnerScheduleService(apiClient: _apiClient);
     _ownerBookingsService = widget.ownerBookingsService ??
         OwnerBookingsService(apiClient: _apiClient);
+    _adminService = AdminService(apiClient: _apiClient);
   }
 
   @override
@@ -109,6 +114,12 @@ class _SportBookingAppState extends State<SportBookingApp> {
         ChangeNotifierProvider<OwnerStatsProvider>(
           create: (_) => OwnerStatsProvider(service: _ownerBookingsService),
         ),
+        ChangeNotifierProvider<AdminProvider>(
+          create: (_) => AdminProvider(service: _adminService),
+        ),
+        Provider<OwnerBookingsService>.value(
+          value: _ownerBookingsService,
+        ),
       ],
       child: MaterialApp(
         title: AppConstants.appName,
@@ -128,6 +139,12 @@ class _RoleNavigationRoot extends StatelessWidget {
     final UserRole role = context.select<AuthProvider, UserRole>(
       (AuthProvider provider) => provider.currentRole,
     );
+
+    if (role == UserRole.admin) {
+      return const AdminNavigationShell(
+        key: ValueKey<UserRole>(UserRole.admin),
+      );
+    }
 
     if (role == UserRole.owner) {
       return const OwnerNavigationShell(
