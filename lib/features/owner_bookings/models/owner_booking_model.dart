@@ -1,9 +1,10 @@
 enum OwnerBookingStatus {
   all('Tất cả', 'all'),
-  pendingDeposit('Chờ cọc', 'pending_deposit'),
   confirmed('Đã xác nhận', 'confirmed'),
-  checkedIn('Đã nhận sân', 'checked_in'),
-  cancelled('Đã hủy / No-show', 'cancelled');
+  checkedIn('Đã check-in', 'checked_in'),
+  cancelled('Đã hủy', 'cancelled'),
+  expired('Hết hạn', 'expired'),
+  holding('Đang giữ', 'holding');
 
   const OwnerBookingStatus(this.label, this.apiValue);
 
@@ -12,12 +13,14 @@ enum OwnerBookingStatus {
 
   static OwnerBookingStatus fromApiValue(String value) {
     final String normalized = value.trim().toLowerCase();
-    for (final OwnerBookingStatus status in OwnerBookingStatus.values) {
-      if (status.apiValue == normalized) {
-        return status;
-      }
-    }
-    return OwnerBookingStatus.confirmed;
+    return switch (normalized) {
+      'confirmed' => OwnerBookingStatus.confirmed,
+      'checked_in' => OwnerBookingStatus.checkedIn,
+      'cancelled' => OwnerBookingStatus.cancelled,
+      'expired' => OwnerBookingStatus.expired,
+      'holding' || 'held' || 'pending_deposit' => OwnerBookingStatus.holding,
+      _ => OwnerBookingStatus.confirmed,
+    };
   }
 }
 
@@ -27,11 +30,11 @@ class OwnerBookingItem {
     required this.bookingCode,
     required this.customerName,
     required this.customerPhone,
+    required this.playDate,
     required this.courtAndTimeLabel,
-    required this.dateAndDepositLabel,
     required this.totalAmount,
     required this.depositAmount,
-    required this.statusBadgeLabel,
+    required this.qrPayload,
     required this.status,
     this.remainingSeconds,
   });
@@ -40,59 +43,33 @@ class OwnerBookingItem {
   final String bookingCode;
   final String customerName;
   final String customerPhone;
+  final String playDate;
   final String courtAndTimeLabel;
-  final String dateAndDepositLabel;
   final int totalAmount;
   final int depositAmount;
-  final String statusBadgeLabel;
+  final String qrPayload;
   final OwnerBookingStatus status;
   final int? remainingSeconds;
 
-  bool get canTakeAction =>
-      status == OwnerBookingStatus.confirmed ||
-      status == OwnerBookingStatus.pendingDeposit;
+  bool get canCheckIn => status == OwnerBookingStatus.confirmed;
 
-  String get displayStatusBadge {
-    if (status == OwnerBookingStatus.pendingDeposit &&
-        remainingSeconds != null) {
-      final int safe = remainingSeconds! < 0 ? 0 : remainingSeconds!;
-      final int minutes = safe ~/ 60;
-      final int seconds = safe % 60;
-      final String formatted =
-          '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
-      return '$statusBadgeLabel • $formatted';
-    }
-    return statusBadgeLabel;
-  }
+  String get statusBadgeLabel => status.label;
 
   OwnerBookingItem copyWith({
-    String? id,
-    String? bookingCode,
-    String? customerName,
-    String? customerPhone,
-    String? courtAndTimeLabel,
-    String? dateAndDepositLabel,
-    int? totalAmount,
-    int? depositAmount,
-    String? statusBadgeLabel,
     OwnerBookingStatus? status,
-    int? remainingSeconds,
-    bool clearRemainingSeconds = false,
   }) {
     return OwnerBookingItem(
-      id: id ?? this.id,
-      bookingCode: bookingCode ?? this.bookingCode,
-      customerName: customerName ?? this.customerName,
-      customerPhone: customerPhone ?? this.customerPhone,
-      courtAndTimeLabel: courtAndTimeLabel ?? this.courtAndTimeLabel,
-      dateAndDepositLabel: dateAndDepositLabel ?? this.dateAndDepositLabel,
-      totalAmount: totalAmount ?? this.totalAmount,
-      depositAmount: depositAmount ?? this.depositAmount,
-      statusBadgeLabel: statusBadgeLabel ?? this.statusBadgeLabel,
+      id: id,
+      bookingCode: bookingCode,
+      customerName: customerName,
+      customerPhone: customerPhone,
+      playDate: playDate,
+      courtAndTimeLabel: courtAndTimeLabel,
+      totalAmount: totalAmount,
+      depositAmount: depositAmount,
+      qrPayload: qrPayload,
       status: status ?? this.status,
-      remainingSeconds: clearRemainingSeconds
-          ? null
-          : (remainingSeconds ?? this.remainingSeconds),
+      remainingSeconds: remainingSeconds,
     );
   }
 
@@ -102,29 +79,13 @@ class OwnerBookingItem {
       bookingCode: json['bookingCode'] as String? ?? '',
       customerName: json['customerName'] as String? ?? '',
       customerPhone: json['customerPhone'] as String? ?? '',
+      playDate: json['playDate'] as String? ?? '',
       courtAndTimeLabel: json['courtAndTimeLabel'] as String? ?? '',
-      dateAndDepositLabel: json['dateAndDepositLabel'] as String? ?? '',
       totalAmount: (json['totalAmount'] as num?)?.toInt() ?? 0,
       depositAmount: (json['depositAmount'] as num?)?.toInt() ?? 0,
-      statusBadgeLabel: json['statusBadgeLabel'] as String? ?? '',
+      qrPayload: json['qrPayload'] as String? ?? '',
       status: OwnerBookingStatus.fromApiValue(json['status'] as String? ?? ''),
       remainingSeconds: (json['remainingSeconds'] as num?)?.toInt(),
     );
-  }
-
-  Map<String, dynamic> toJson() {
-    return <String, dynamic>{
-      'id': id,
-      'bookingCode': bookingCode,
-      'customerName': customerName,
-      'customerPhone': customerPhone,
-      'courtAndTimeLabel': courtAndTimeLabel,
-      'dateAndDepositLabel': dateAndDepositLabel,
-      'totalAmount': totalAmount,
-      'depositAmount': depositAmount,
-      'statusBadgeLabel': statusBadgeLabel,
-      'status': status.apiValue,
-      'remainingSeconds': remainingSeconds,
-    };
   }
 }

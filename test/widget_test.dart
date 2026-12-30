@@ -340,6 +340,60 @@ ApiClient _createMockApiClient() {
       });
     }
 
+    if (request.method == 'GET' && path.endsWith('/owner/venues')) {
+      return jsonRes(200, <String, dynamic>{
+        'venues': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'v_phu_tho',
+            'slug': 'court_phu_tho_arena',
+            'name': 'Sân Cầu Lông Phú Thọ Arena',
+            'sportType': 'badminton',
+          },
+        ],
+        'total': 1,
+      });
+    }
+
+    if (request.method == 'GET' && path.endsWith('/owner/schedule')) {
+      return jsonRes(200, <String, dynamic>{
+        'venueId': 'v_phu_tho',
+        'venueName': 'Sân Cầu Lông Phú Thọ Arena',
+        'date': request.url.queryParameters['date'] ?? '2026-12-30',
+        'timeRangeLabel': '06:00 - 22:00',
+        'totalSessionsToday': 1,
+        'slots': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 's1',
+            'courtId': 'c1',
+            'courtName': 'Sân 1',
+            'timeLabel': '17:00',
+            'startHour': 17,
+            'status': 'available',
+          },
+        ],
+      });
+    }
+
+    if (request.method == 'GET' && path.endsWith('/owner/stats')) {
+      return jsonRes(200, <String, dynamic>{
+        'venueId': 'v_phu_tho',
+        'venueName': 'Sân Cầu Lông Phú Thọ Arena',
+        'range': request.url.queryParameters['range'] ?? 'week',
+        'startDate': '2026-12-28',
+        'endDate': '2027-01-03',
+        'totalBookings': 18,
+        'confirmedCount': 10,
+        'checkedInCount': 7,
+        'cancelledCount': 1,
+        'grossDeposit': 1920000,
+        'refundedAmount': 0,
+        'netRevenue': 1920000,
+        'occupiedSlots': 20,
+        'totalCapacitySlots': 100,
+        'occupancyRate': 20.0,
+      });
+    }
+
     final RegExp detailRegex = RegExp(r'/venues/([^/]+)$');
     final RegExpMatch? detailMatch = detailRegex.firstMatch(path);
     if (request.method == 'GET' && detailMatch != null) {
@@ -529,7 +583,13 @@ void main() {
 
     await _loginFromProfile(tester, demoButtonLabel: 'Owner');
 
-    expect(find.text('Lịch sân'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(BottomNavigationBar),
+        matching: find.text('Lịch sân'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Đơn đặt'), findsOneWidget);
     expect(find.text('Quét QR'), findsOneWidget);
     expect(find.text('Thống kê'), findsOneWidget);
@@ -538,7 +598,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Đăng xuất'), findsOneWidget);
-    expect(find.text('3.840.000đ'), findsOneWidget);
+    expect(find.text('Doanh thu thực'), findsOneWidget);
+    expect(find.text('1.920.000đ'), findsNWidgets(2));
 
     await tester.tap(find.text('Đăng xuất'));
     await tester.pumpAndSettle();
