@@ -205,6 +205,21 @@ class _BookingPaymentScreenState extends State<BookingPaymentScreen> {
             isExpanded: provider.isPolicyExpanded,
             onToggle: provider.togglePolicyExpanded,
           ),
+          const SizedBox(height: 8),
+          Center(
+            child: TextButton.icon(
+              onPressed: () => CancellationPolicyCard.showPolicySheet(context),
+              icon: const Icon(
+                Icons.info_outline_rounded,
+                size: 16,
+                color: AppColors.primaryDark,
+              ),
+              label: const Text(
+                'Xem lại chính sách hủy hoàn tiền',
+                style: AppTextStyles.policyRefundFull,
+              ),
+            ),
+          ),
         ],
       ),
     );

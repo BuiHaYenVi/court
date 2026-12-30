@@ -14,6 +14,105 @@ class CancellationPolicyCard extends StatelessWidget {
   final bool isExpanded;
   final VoidCallback onToggle;
 
+  static Future<bool> showPolicySheet(
+    BuildContext context, {
+    bool requireConfirmation = false,
+  }) async {
+    final bool? result = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.sheetTopBorder,
+      ),
+      builder: (BuildContext sheetContext) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: const BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: AppRadius.pillBorder,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Row(
+                  children: <Widget>[
+                    Icon(
+                      Icons.verified_user_outlined,
+                      size: 22,
+                      color: AppColors.primaryDark,
+                    ),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Chính sách hủy & hoàn tiền',
+                        style: AppTextStyles.sectionTitle,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: const BoxDecoration(
+                    color: AppColors.inputFill,
+                    borderRadius: AppRadius.inputBorder,
+                  ),
+                  child: const _PolicyRowsColumn(),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: const BoxDecoration(
+                    color: AppColors.slotHeldBackground,
+                    borderRadius: AppRadius.inputBorder,
+                  ),
+                  child: const Text(
+                    'Lưu ý: Đến trễ giờ chơi, bỏ lượt (no-show) hoặc đã sử dụng sân sẽ không được hoàn tiền (0%). Chỉ hỗ trợ đổi lịch trước giờ chơi ít nhất 12 giờ.',
+                    style: AppTextStyles.bookingStatusPending,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(sheetContext).pop(true),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primaryDark,
+                      foregroundColor: AppColors.textOnPrimary,
+                      minimumSize: const Size(double.infinity, 48),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: AppRadius.buttonBorder,
+                      ),
+                    ),
+                    child: Text(
+                      requireConfirmation
+                          ? 'Tôi hiểu và tiếp tục đặt sân'
+                          : 'Đóng',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    return result ?? false;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -75,35 +174,7 @@ class CancellationPolicyCard extends StatelessWidget {
                 children: <Widget>[
                   Divider(height: 1, color: AppColors.divider),
                   SizedBox(height: 12),
-                  _PolicyRow(
-                    condition: 'Hủy trước 48 giờ trở lên',
-                    refundLabel: 'Hoàn 100%',
-                    refundStyle: AppTextStyles.policyRefundFull,
-                  ),
-                  SizedBox(height: 10),
-                  _PolicyRow(
-                    condition: 'Hủy trước 24 – dưới 48 giờ',
-                    refundLabel: 'Hoàn 70%',
-                    refundStyle: AppTextStyles.policyRefundPartial,
-                  ),
-                  SizedBox(height: 10),
-                  _PolicyRow(
-                    condition: 'Hủy trước 12 – dưới 24 giờ',
-                    refundLabel: 'Hoàn 50%',
-                    refundStyle: AppTextStyles.policyRefundPartial,
-                  ),
-                  SizedBox(height: 10),
-                  _PolicyRow(
-                    condition: 'Hủy trước 6 – dưới 12 giờ',
-                    refundLabel: 'Hoàn 30%',
-                    refundStyle: AppTextStyles.policyRefundPartial,
-                  ),
-                  SizedBox(height: 10),
-                  _PolicyRow(
-                    condition: 'Hủy dưới 6 giờ hoặc no-show',
-                    refundLabel: 'Hoàn 0%',
-                    refundStyle: AppTextStyles.policyRefundNone,
-                  ),
+                  _PolicyRowsColumn(),
                 ],
               ),
             ),
@@ -115,6 +186,47 @@ class CancellationPolicyCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _PolicyRowsColumn extends StatelessWidget {
+  const _PolicyRowsColumn();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Column(
+      children: <Widget>[
+        _PolicyRow(
+          condition: 'Hủy trước 48 giờ trở lên',
+          refundLabel: 'Hoàn 100%',
+          refundStyle: AppTextStyles.policyRefundFull,
+        ),
+        SizedBox(height: 10),
+        _PolicyRow(
+          condition: 'Hủy trước 24 – dưới 48 giờ',
+          refundLabel: 'Hoàn 70%',
+          refundStyle: AppTextStyles.policyRefundPartial,
+        ),
+        SizedBox(height: 10),
+        _PolicyRow(
+          condition: 'Hủy trước 12 – dưới 24 giờ',
+          refundLabel: 'Hoàn 50%',
+          refundStyle: AppTextStyles.policyRefundPartial,
+        ),
+        SizedBox(height: 10),
+        _PolicyRow(
+          condition: 'Hủy trước 6 – dưới 12 giờ',
+          refundLabel: 'Hoàn 30%',
+          refundStyle: AppTextStyles.policyRefundPartial,
+        ),
+        SizedBox(height: 10),
+        _PolicyRow(
+          condition: 'Hủy dưới 6 giờ hoặc no-show',
+          refundLabel: 'Hoàn 0%',
+          refundStyle: AppTextStyles.policyRefundNone,
+        ),
+      ],
     );
   }
 }

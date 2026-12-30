@@ -1,4 +1,5 @@
 import '../repositories/venue_repository.dart';
+import '../utils/time_validator.dart';
 
 class VenueException implements Exception {
   const VenueException({
@@ -137,9 +138,10 @@ class VenueService {
       for (int hour = venue.openHour; hour < venue.closeHour; hour++) {
         final String timeLabel = _formatHour(hour);
         final ActiveSlotRecord? active = slotLookup['${court.id}_$hour'];
-        final String status = active == null
-            ? 'available'
-            : (active.bookingStatus == 'held' ? 'holding' : 'booked');
+        final bool isPast = VietnamTime.isPastSlot(dateId, hour);
+        final String status = active != null
+            ? (active.bookingStatus == 'held' ? 'holding' : 'booked')
+            : (isPast ? 'past' : 'available');
 
         slots.add(<String, dynamic>{
           'id': '${dateId}_${court.id}_$hour',

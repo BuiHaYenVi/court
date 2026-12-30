@@ -224,6 +224,11 @@ class _StatusLegendRow extends StatelessWidget {
           fillColor: AppColors.slotBookedBackground,
           borderColor: AppColors.slotBooked,
         ),
+        _LegendItem(
+          label: 'Đã qua',
+          fillColor: AppColors.inputFill,
+          borderColor: AppColors.border,
+        ),
       ],
     );
   }
@@ -280,6 +285,7 @@ class _TimeSlotCell extends StatelessWidget {
       SlotStatus.selected => AppColors.slotSelectedBackground,
       SlotStatus.holding => AppColors.slotHeldBackground,
       SlotStatus.booked => AppColors.slotBookedBackground,
+      SlotStatus.past => AppColors.inputFill,
     };
 
     final BorderSide borderSide = switch (slot.status) {
@@ -296,6 +302,10 @@ class _TimeSlotCell extends StatelessWidget {
           color: AppColors.slotBookedBorder,
           width: 1.2,
         ),
+      SlotStatus.past => const BorderSide(
+          color: AppColors.border,
+          width: 1,
+        ),
     };
 
     final TextStyle textStyle = switch (slot.status) {
@@ -303,6 +313,7 @@ class _TimeSlotCell extends StatelessWidget {
       SlotStatus.selected => AppTextStyles.slotCellSelected,
       SlotStatus.holding => AppTextStyles.slotCellHolding,
       SlotStatus.booked => AppTextStyles.slotCellBooked,
+      SlotStatus.past => AppTextStyles.legendLabel,
     };
 
     final String label = switch (slot.status) {
@@ -310,6 +321,7 @@ class _TimeSlotCell extends StatelessWidget {
         CurrencyFormatter.formatCompactThousands(slot.price),
       SlotStatus.holding => SlotStatus.holding.label,
       SlotStatus.booked => SlotStatus.booked.label,
+      SlotStatus.past => SlotStatus.past.label,
     };
 
     return Material(

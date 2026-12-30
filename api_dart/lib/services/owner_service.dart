@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../repositories/owner_repository.dart';
+import '../utils/time_validator.dart';
 
 class OwnerApiException implements Exception {
   const OwnerApiException({
@@ -84,6 +85,20 @@ class OwnerService {
       );
     }
     final String resolvedDate = _resolveDate(playDate);
+    if (VietnamTime.isPastDate(resolvedDate)) {
+      throw const OwnerApiException(
+        statusCode: 400,
+        code: 'INVALID_PAST_DATE',
+        message: 'Không thể khóa sân vào ngày đã qua.',
+      );
+    }
+    if (VietnamTime.isPastSlot(resolvedDate, startHour)) {
+      throw const OwnerApiException(
+        statusCode: 400,
+        code: 'INVALID_PAST_SLOT',
+        message: 'Không thể khóa khung giờ đã qua.',
+      );
+    }
     final String blockCode = _generateBlockCode();
 
     try {

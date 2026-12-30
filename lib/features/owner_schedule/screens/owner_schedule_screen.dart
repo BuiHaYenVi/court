@@ -44,11 +44,38 @@ class _OwnerScheduleScreenState extends State<OwnerScheduleScreen> {
     return '$weekday, $day/$month/${date.year}';
   }
 
+  bool _isPastSlot(DateTime selectedDate, int startHour) {
+    final DateTime vnNow = DateTime.now().toUtc().add(const Duration(hours: 7));
+    final DateTime targetDate = DateTime.utc(
+      selectedDate.year,
+      selectedDate.month,
+      selectedDate.day,
+    );
+    final DateTime todayVn = DateTime.utc(vnNow.year, vnNow.month, vnNow.day);
+    if (targetDate.isBefore(todayVn)) {
+      return true;
+    }
+    if (targetDate.isAfter(todayVn)) {
+      return false;
+    }
+    return startHour <= vnNow.hour;
+  }
+
   Future<void> _handleSlotTap(
     OwnerScheduleProvider provider,
     OwnerScheduleSlot slot,
   ) async {
     if (slot.status == OwnerSlotStatus.available) {
+      if (_isPastSlot(provider.selectedDate, slot.startHour)) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Không thể khóa khung giờ đã qua.'),
+            ),
+          );
+        return;
+      }
       final String? reason = await showModalBottomSheet<String>(
         context: context,
         isScrollControlled: true,

@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../config/app_config.dart';
 import '../repositories/booking_repository.dart';
+import '../utils/time_validator.dart';
 
 class BookingApiException implements Exception {
   const BookingApiException({
@@ -53,12 +54,28 @@ class BookingService {
         message: 'Ngày đặt sân không hợp lệ (định dạng YYYY-MM-DD).',
       );
     }
+    if (VietnamTime.isPastDate(cleanDate)) {
+      throw const BookingApiException(
+        statusCode: 400,
+        code: 'INVALID_PAST_DATE',
+        message: 'Không thể đặt sân vào ngày đã qua.',
+      );
+    }
     if (slots.isEmpty) {
       throw const BookingApiException(
         statusCode: 400,
         code: 'EMPTY_SLOTS',
         message: 'Vui lòng chọn ít nhất một khung giờ.',
       );
+    }
+    for (final BookingSlotRequest slot in slots) {
+      if (VietnamTime.isPastSlot(cleanDate, slot.startHour)) {
+        throw const BookingApiException(
+          statusCode: 400,
+          code: 'INVALID_PAST_SLOT',
+          message: 'Không thể đặt khung giờ đã qua.',
+        );
+      }
     }
 
     final String bookingCode = _generateBookingCode();
@@ -308,12 +325,28 @@ class BookingService {
         message: 'Ngày đổi lịch không hợp lệ (định dạng YYYY-MM-DD).',
       );
     }
+    if (VietnamTime.isPastDate(cleanDate)) {
+      throw const BookingApiException(
+        statusCode: 400,
+        code: 'INVALID_PAST_DATE',
+        message: 'Không thể đổi lịch sang ngày đã qua.',
+      );
+    }
     if (slots.isEmpty) {
       throw const BookingApiException(
         statusCode: 400,
         code: 'EMPTY_SLOTS',
         message: 'Vui lòng chọn ít nhất một khung giờ mới.',
       );
+    }
+    for (final BookingSlotRequest slot in slots) {
+      if (VietnamTime.isPastSlot(cleanDate, slot.startHour)) {
+        throw const BookingApiException(
+          statusCode: 400,
+          code: 'INVALID_PAST_SLOT',
+          message: 'Không thể đổi lịch sang khung giờ đã qua.',
+        );
+      }
     }
 
     try {
