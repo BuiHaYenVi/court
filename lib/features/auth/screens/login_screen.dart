@@ -341,6 +341,31 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: isLoading
+                            ? null
+                            : () => _fillDemoAccount(
+                                  identifier: '0900000000',
+                                  password: 'Admin@123',
+                                ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.textPrimary,
+                          side: const BorderSide(color: AppColors.border),
+                          minimumSize: const Size(0, 44),
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: AppRadius.buttonBorder,
+                          ),
+                        ),
+                        icon: const Icon(
+                          Icons.admin_panel_settings_outlined,
+                          size: 18,
+                        ),
+                        label: const Text('Admin'),
+                      ),
+                    ),
                   ],
                 ),
               ),

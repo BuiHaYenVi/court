@@ -30,7 +30,11 @@ class UserProfileModel {
   }
 
   String badgeForRole(UserRole targetRole) {
-    return targetRole == UserRole.owner ? ownerBadge : membershipBadge;
+    return switch (targetRole) {
+      UserRole.owner => ownerBadge,
+      UserRole.admin => 'Quản trị viên • SportBooking',
+      UserRole.player => membershipBadge,
+    };
   }
 
   String get initials {
@@ -51,8 +55,11 @@ class UserProfileModel {
 
   factory UserProfileModel.fromJson(Map<String, dynamic> json) {
     final String rawRole = (json['role'] as String? ?? 'player').toLowerCase();
-    final UserRole parsedRole =
-        rawRole == UserRole.owner.apiValue ? UserRole.owner : UserRole.player;
+    final UserRole parsedRole = switch (rawRole) {
+      'owner' => UserRole.owner,
+      'admin' => UserRole.admin,
+      _ => UserRole.player,
+    };
 
     return UserProfileModel(
       id: json['id'] as String? ?? '',

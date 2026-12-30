@@ -88,6 +88,27 @@ class OwnerBookingsService {
     return QrCheckinResultModel.fromJson(response);
   }
 
+  Future<Map<String, dynamic>> updateVenue({
+    required String venueId,
+    required Map<String, dynamic> payload,
+  }) async {
+    return _apiClient.patch(
+      ApiConstants.ownerVenueUpdateEndpoint(venueId),
+      body: payload,
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> fetchPayouts() async {
+    final Map<String, dynamic> response = await _apiClient.get(
+      ApiConstants.ownerPayoutsEndpoint,
+    );
+    final Object? raw = response['payouts'];
+    if (raw is! List<Object?>) {
+      return const <Map<String, dynamic>>[];
+    }
+    return raw.whereType<Map<String, dynamic>>().toList(growable: false);
+  }
+
   Future<OwnerDashboardStats> fetchDashboardStats({
     required String venueId,
     String range = 'week',

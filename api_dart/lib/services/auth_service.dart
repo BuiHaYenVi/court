@@ -112,6 +112,13 @@ class AuthService {
         message: 'Sai thông tin đăng nhập hoặc mật khẩu.',
       );
     }
+    if (!user.isActive) {
+      throw const AuthException(
+        statusCode: 403,
+        code: 'ACCOUNT_DISABLED',
+        message: 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.',
+      );
+    }
 
     final String accessToken = _issueToken(user);
     return <String, dynamic>{

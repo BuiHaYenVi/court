@@ -1,6 +1,7 @@
 import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 import 'package:shelf/shelf.dart';
 
+import '../repositories/auth_repository.dart';
 import 'http_middleware.dart';
 
 class AuthContextKeys {
@@ -52,7 +53,10 @@ Middleware optionalAuthMiddleware({required String jwtSecret}) {
   };
 }
 
-Middleware requireAuthMiddleware({required String jwtSecret}) {
+Middleware requireAuthMiddleware({
+  required String jwtSecret,
+  AuthRepository? authRepository,
+}) {
   return (Handler innerHandler) {
     return (Request request) async {
       final String? token = _extractBearerToken(request);
@@ -65,7 +69,7 @@ Middleware requireAuthMiddleware({required String jwtSecret}) {
       }
 
       final String userId;
-      final String role;
+      String role;
       try {
         final JWT jwt = JWT.verify(token, SecretKey(jwtSecret));
         final Object? payload = jwt.payload;
@@ -102,6 +106,26 @@ Middleware requireAuthMiddleware({required String jwtSecret}) {
           code: 'INVALID_TOKEN',
           message: 'Phiên đăng nhập không hợp lệ.',
         );
+      }
+
+      if (authRepository != null) {
+        final AuthUserStatus? status =
+            await authRepository.findAuthStatusById(userId);
+        if (status == null) {
+          return errorResponse(
+            401,
+            code: 'ACCOUNT_NOT_FOUND',
+            message: 'Tài khoản không tồn tại hoặc đã bị xóa.',
+          );
+        }
+        if (!status.isActive) {
+          return errorResponse(
+            403,
+            code: 'ACCOUNT_DISABLED',
+            message: 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.',
+          );
+        }
+        role = status.role;
       }
 
       return innerHandler(

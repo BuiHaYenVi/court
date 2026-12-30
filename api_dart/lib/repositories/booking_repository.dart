@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:postgres/postgres.dart';
 
 import '../config/database.dart';
+import '../utils/payout_calculator.dart';
 import '../utils/refund_policy_calculator.dart';
 
 class BookingSlotRequest {
@@ -181,9 +182,10 @@ class BookingRepository {
             isVenueUuid ? 'id = @key::uuid' : 'slug = @key';
         final Result venueResult = await session.execute(
           Sql.named('''
-            SELECT id::text, name, sport_type, base_price, open_hour, close_hour
+            SELECT id::text, name, sport_type, base_price, open_hour, close_hour,
+                   peak_start_hour, peak_price_per_hour
             FROM venues
-            WHERE $venueWhere
+            WHERE $venueWhere AND approval_status = 'approved'
             LIMIT 1
           '''),
           parameters: <String, Object?>{'key': venueIdOrSlug.trim()},
@@ -200,6 +202,10 @@ class BookingRepository {
         final int unitPrice = (venueRow[3] as num).toInt();
         final int openHour = (venueRow[4] as num).toInt();
         final int closeHour = (venueRow[5] as num).toInt();
+        final int? peakStartHour =
+            venueRow[6] == null ? null : (venueRow[6] as num).toInt();
+        final int? peakPricePerHour =
+            venueRow[7] == null ? null : (venueRow[7] as num).toInt();
 
         final Result courtsResult = await session.execute(
           Sql.named('''
@@ -245,18 +251,31 @@ class BookingRepository {
           );
         }
 
-        final int totalAmount = uniqueKeys.length * unitPrice;
+        int totalAmount = 0;
+        final Map<String, int> slotPriceByKey = <String, int>{};
+        for (final String key in uniqueKeys) {
+          final int startHour = int.parse(key.split('_').last);
+          final int slotPrice = resolveSlotPrice(
+            basePrice: unitPrice,
+            startHour: startHour,
+            peakStartHour: peakStartHour,
+            peakPricePerHour: peakPricePerHour,
+          );
+          slotPriceByKey[key] = slotPrice;
+          totalAmount += slotPrice;
+        }
         final int depositAmount = (totalAmount / 2).round();
+        final int commissionAmount = (totalAmount * defaultCommissionRate).round();
 
         final Result bookingResult = await session.execute(
           Sql.named('''
             INSERT INTO bookings (
               booking_code, user_id, venue_id, source, status,
-              total_amount, deposit_amount, hold_expires_at
+              total_amount, deposit_amount, commission_amount, hold_expires_at
             )
             VALUES (
               @bookingCode, @userId::uuid, @venueId::uuid, 'online', 'held',
-              @totalAmount, @depositAmount, now() + make_interval(mins => @holdMinutes)
+              @totalAmount, @depositAmount, @commissionAmount, now() + make_interval(mins => @holdMinutes)
             )
             RETURNING id::text, hold_expires_at
           '''),
@@ -266,6 +285,7 @@ class BookingRepository {
             'venueId': venueId,
             'totalAmount': totalAmount,
             'depositAmount': depositAmount,
+            'commissionAmount': commissionAmount,
             'holdMinutes': holdDurationMinutes,
           },
         );
@@ -293,7 +313,7 @@ class BookingRepository {
               'playDate': playDate,
               'startHour': startHour,
               'endHour': startHour + 1,
-              'unitPrice': unitPrice,
+              'unitPrice': slotPriceByKey[key]!,
             },
           );
         }

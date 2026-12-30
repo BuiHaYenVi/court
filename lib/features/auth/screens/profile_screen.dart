@@ -19,6 +19,7 @@ import '../providers/auth_provider.dart';
 import '../widgets/favorite_courts_preview_card.dart';
 import '../widgets/guest_profile_view.dart';
 import '../widgets/notification_settings_card.dart';
+import '../widgets/partner_registration_sheet.dart';
 import '../widgets/profile_header_card.dart';
 import 'login_screen.dart';
 import 'register_screen.dart';
@@ -118,6 +119,42 @@ class ProfileScreen extends StatelessWidget {
                       _PlayerFavoritesPreviewSection(
                         onCourtTap: (CourtModel court) =>
                             _openCourtDetail(context, court),
+                      ),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final bool submitted =
+                                await PartnerRegistrationSheet.show(context);
+                            if (!context.mounted || !submitted) {
+                              return;
+                            }
+                            ScaffoldMessenger.of(context)
+                              ..hideCurrentSnackBar()
+                              ..showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Đã gửi hồ sơ đăng ký đối tác. Chờ Admin xét duyệt.',
+                                  ),
+                                ),
+                              );
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.primaryDark,
+                            side: const BorderSide(color: AppColors.primary),
+                            backgroundColor: AppColors.surface,
+                            minimumSize: const Size(double.infinity, 48),
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: AppRadius.buttonBorder,
+                            ),
+                          ),
+                          icon: const Icon(
+                            Icons.storefront_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Đăng ký trở thành đối tác chủ sân'),
+                        ),
                       ),
                       const SizedBox(height: 16),
                     ],

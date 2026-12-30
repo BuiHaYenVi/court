@@ -1,4 +1,5 @@
 import '../repositories/venue_repository.dart';
+import '../utils/payout_calculator.dart';
 import '../utils/time_validator.dart';
 
 class VenueException implements Exception {
@@ -143,6 +144,13 @@ class VenueService {
             ? (active.bookingStatus == 'held' ? 'holding' : 'booked')
             : (isPast ? 'past' : 'available');
 
+        final int slotPrice = resolveSlotPrice(
+          basePrice: venue.basePrice,
+          startHour: hour,
+          peakStartHour: venue.peakStartHour,
+          peakPricePerHour: venue.peakPricePerHour,
+        );
+
         slots.add(<String, dynamic>{
           'id': '${dateId}_${court.id}_$hour',
           'courtId': court.id,
@@ -150,7 +158,7 @@ class VenueService {
           'timeLabel': timeLabel,
           'startHour': hour,
           'endHour': hour + 1,
-          'price': venue.basePrice,
+          'price': slotPrice,
           'status': status,
           if (active?.holdExpiresAt != null && status == 'holding')
             'holdExpiresAt': active!.holdExpiresAt!.toUtc().toIso8601String(),

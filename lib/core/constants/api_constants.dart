@@ -34,6 +34,9 @@ class ApiConstants {
       '/bookings/$bookingId/payment-status';
 
   static const String ownerVenuesEndpoint = '/owner/venues';
+  static String ownerVenueUpdateEndpoint(String venueId) =>
+      '/owner/venues/$venueId';
+  static const String ownerPayoutsEndpoint = '/owner/payouts';
   static const String ownerScheduleEndpoint = '/owner/schedule';
   static const String ownerBlockSlotEndpoint = '/owner/slots/block';
   static String ownerUnblockSlotEndpoint(String blockId) =>
@@ -41,6 +44,23 @@ class ApiConstants {
   static const String ownerBookingsEndpoint = '/owner/bookings';
   static const String ownerCheckInEndpoint = '/owner/check-in';
   static const String ownerStatsEndpoint = '/owner/stats';
+
+  static const String partnerRequestsEndpoint = '/partner-requests';
+  static const String partnerMyRequestsEndpoint = '/partner-requests/me';
+
+  static const String adminPartnerRequestsEndpoint = '/admin/partner-requests';
+  static String adminApprovePartnerEndpoint(String id) =>
+      '/admin/partner-requests/$id/approve';
+  static String adminRejectPartnerEndpoint(String id) =>
+      '/admin/partner-requests/$id/reject';
+  static const String adminUsersEndpoint = '/admin/users';
+  static String adminUserStatusEndpoint(String id) => '/admin/users/$id/status';
+  static const String adminPayoutsPreviewEndpoint = '/admin/payouts/preview';
+  static const String adminPayoutsGenerateEndpoint = '/admin/payouts/generate';
+  static const String adminPayoutsEndpoint = '/admin/payouts';
+  static String adminMarkPayoutPaidEndpoint(String id) =>
+      '/admin/payouts/$id/mark-paid';
+  static const String adminStatsEndpoint = '/admin/stats';
 
   static const String badmintonCourtImage = 'assets/images/badminton_arena.jpg';
   static const String pickleballCourtImage = 'assets/images/pickleball_hub.jpg';

@@ -86,6 +86,26 @@ class AuthService {
     return UserProfileModel.fromJson(rawUser);
   }
 
+  Future<Map<String, dynamic>> submitPartnerRequest(
+    Map<String, dynamic> payload,
+  ) async {
+    return _apiClient.post(
+      ApiConstants.partnerRequestsEndpoint,
+      body: payload,
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> fetchMyPartnerRequests() async {
+    final Map<String, dynamic> response = await _apiClient.get(
+      ApiConstants.partnerMyRequestsEndpoint,
+    );
+    final Object? raw = response['requests'];
+    if (raw is! List<Object?>) {
+      return const <Map<String, dynamic>>[];
+    }
+    return raw.whereType<Map<String, dynamic>>().toList(growable: false);
+  }
+
   AuthSession _parseSession(Map<String, dynamic> response) {
     final Object? token = response['accessToken'];
     final Object? rawUser = response['user'];
