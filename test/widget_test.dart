@@ -654,6 +654,10 @@ void main() {
     await tester.tap(find.widgetWithText(ElevatedButton, 'Đăng nhập'));
     await tester.pumpAndSettle();
 
+    expect(find.text('Tôi hiểu và tiếp tục đặt sân'), findsOneWidget);
+    await tester.tap(find.text('Tôi hiểu và tiếp tục đặt sân'));
+    await tester.pumpAndSettle();
+
     expect(find.text('Thanh toán giữ sân'), findsOneWidget);
   });
 
@@ -748,6 +752,10 @@ void main() {
     await tester.tap(find.text('110k').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tiếp tục đặt sân'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tôi hiểu và tiếp tục đặt sân'), findsOneWidget);
+    await tester.tap(find.text('Tôi hiểu và tiếp tục đặt sân'));
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(

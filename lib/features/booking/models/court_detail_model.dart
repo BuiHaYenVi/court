@@ -4,7 +4,8 @@ enum SlotStatus {
   available('Trống', 'available'),
   selected('Đang chọn', 'selected'),
   holding('Đang giữ', 'holding'),
-  booked('Đã đặt', 'booked');
+  booked('Đã đặt', 'booked'),
+  past('Đã qua', 'past');
 
   const SlotStatus(this.label, this.apiValue);
 

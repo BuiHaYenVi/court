@@ -12,6 +12,7 @@ import '../models/booking_payment_model.dart';
 import '../models/court_detail_model.dart';
 import '../providers/booking_provider.dart';
 import '../widgets/booking_bottom_bar.dart';
+import '../widgets/cancellation_policy_card.dart';
 import '../widgets/court_detail_header.dart';
 import '../widgets/court_info_card.dart';
 import '../widgets/date_picker_strip.dart';
@@ -87,6 +88,14 @@ class _CourtDetailScreenState extends State<CourtDetailScreen> {
       if (context.read<AuthProvider>().isOwner) {
         return;
       }
+    }
+
+    final bool accepted = await CancellationPolicyCard.showPolicySheet(
+      context,
+      requireConfirmation: true,
+    );
+    if (!mounted || !accepted) {
+      return;
     }
 
     final BookingHoldRequest holdRequest = BookingHoldRequest(
