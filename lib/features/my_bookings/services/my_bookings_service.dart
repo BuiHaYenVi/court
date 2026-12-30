@@ -1,5 +1,4 @@
 import '../../../core/constants/api_constants.dart';
-import '../../../core/constants/app_constants.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../models/my_booking_model.dart';
@@ -7,125 +6,106 @@ import '../models/my_booking_model.dart';
 class MyBookingsService {
   MyBookingsService({
     required this._apiClient,
-    Duration? mockDelay,
+    this.mockDelay,
     this.simulateError = false,
-  }) : _mockDelay = mockDelay ?? AppConstants.mockApiDelay;
+  });
 
   final ApiClient _apiClient;
-  final Duration _mockDelay;
+  final Duration? mockDelay;
   final bool simulateError;
-
-  final List<MyBookingItem> _mockBookings = <MyBookingItem>[
-    const MyBookingItem(
-      id: 'booking_8492',
-      bookingCode: '#8492',
-      courtName: 'Sân Cầu Lông Phú Thọ Arena',
-      timeLabel: 'Thứ 2, 28/12 • 18:00 - 20:00 (Sân 2)',
-      address: '215A Lý Thường Kiệt, Quận 11, TP.HCM',
-      qrPayload: 'ONTO-CHECKIN-8492-PHUTHO',
-      tabStatus: BookingTabStatus.upcoming,
-      itemStatus: BookingItemStatus.confirmed,
-      depositAmount: 120000,
-      totalAmount: 240000,
-    ),
-    const MyBookingItem(
-      id: 'booking_8501',
-      bookingCode: '#8501',
-      courtName: 'CLB Pickleball Thảo Điền Hub',
-      timeLabel: 'Thứ 4, 30/12 • 19:00 - 20:00 (Sân 1)',
-      address: '28 Xuân Thủy, Thảo Điền, TP. Thủ Đức',
-      qrPayload: 'ONTO-CHECKIN-8501-THAODIEN',
-      tabStatus: BookingTabStatus.upcoming,
-      itemStatus: BookingItemStatus.pendingDeposit,
-      depositAmount: 80000,
-      totalAmount: 160000,
-    ),
-    const MyBookingItem(
-      id: 'booking_8415',
-      bookingCode: '#8415',
-      courtName: 'Sân Bóng Đá Saigon Star',
-      timeLabel: 'Thứ 7, 26/12 • 19:00 - 20:00 (Sân 5A)',
-      address: '45 Nguyễn Thị Thập, Quận 7, TP.HCM',
-      qrPayload: 'ONTO-CHECKIN-8415-SAIGONSTAR',
-      tabStatus: BookingTabStatus.completed,
-      itemStatus: BookingItemStatus.completed,
-      depositAmount: 160000,
-      totalAmount: 320000,
-    ),
-    const MyBookingItem(
-      id: 'booking_8380',
-      bookingCode: '#8380',
-      courtName: 'Sân Cầu Lông Phú Thọ Arena',
-      timeLabel: 'Thứ 5, 24/12 • 17:00 - 18:00 (Sân 3)',
-      address: '215A Lý Thường Kiệt, Quận 11, TP.HCM',
-      qrPayload: 'ONTO-CHECKIN-8380-PHUTHO',
-      tabStatus: BookingTabStatus.cancelled,
-      itemStatus: BookingItemStatus.cancelled,
-      depositAmount: 60000,
-      totalAmount: 120000,
-    ),
-  ];
 
   String get endpointUrl =>
       '${_apiClient.baseUrl}${ApiConstants.myBookingsEndpoint}';
 
   Future<List<MyBookingItem>> fetchBookings() async {
-    await Future<void>.delayed(_mockDelay);
-
+    if (mockDelay != null && mockDelay! > Duration.zero) {
+      await Future<void>.delayed(mockDelay!);
+    }
     if (simulateError) {
       throw const ApiException(
         message: 'Không thể tải danh sách lịch đặt sân. Vui lòng thử lại.',
       );
     }
 
-    return List<MyBookingItem>.unmodifiable(_mockBookings);
+    final Map<String, dynamic> response = await _apiClient.get(
+      ApiConstants.myBookingsEndpoint,
+    );
+    final Object? rawBookings = response['bookings'];
+    if (rawBookings is! List<Object?>) {
+      return const <MyBookingItem>[];
+    }
+
+    final List<MyBookingItem> items = rawBookings
+        .whereType<Map<String, dynamic>>()
+        .map(MyBookingItem.fromJson)
+        .toList(growable: false);
+    return List<MyBookingItem>.unmodifiable(items);
   }
 
-  Future<MyBookingItem> cancelBooking(String bookingId) async {
-    await Future<void>.delayed(_mockDelay);
-
+  Future<CancelBookingResult> cancelBooking(String bookingId) async {
     if (simulateError) {
       throw const ApiException(
         message: 'Không thể hủy lịch lúc này. Vui lòng thử lại.',
       );
     }
 
-    final int index =
-        _mockBookings.indexWhere((MyBookingItem item) => item.id == bookingId);
-    if (index == -1) {
-      throw const ApiException(message: 'Không tìm thấy đơn đặt sân.');
-    }
-
-    final MyBookingItem cancelled = _mockBookings[index].copyWith(
-      tabStatus: BookingTabStatus.cancelled,
-      itemStatus: BookingItemStatus.cancelled,
+    final Map<String, dynamic> response = await _apiClient.post(
+      ApiConstants.bookingCancelEndpoint(bookingId),
     );
-    _mockBookings[index] = cancelled;
-    return cancelled;
+    return CancelBookingResult.fromJson(response);
+  }
+
+  Future<List<RescheduleSlotOption>> fetchAvailableSlots({
+    required String venueId,
+    required String playDate,
+  }) async {
+    final Map<String, dynamic> response = await _apiClient.get(
+      ApiConstants.venueAvailabilityEndpoint(venueId),
+      queryParameters: <String, String>{'date': playDate},
+    );
+    final Object? rawSlots = response['slots'];
+    if (rawSlots is! List<Object?>) {
+      return const <RescheduleSlotOption>[];
+    }
+    final List<RescheduleSlotOption> available = rawSlots
+        .whereType<Map<String, dynamic>>()
+        .map(RescheduleSlotOption.fromJson)
+        .where((RescheduleSlotOption slot) => slot.isAvailable)
+        .toList(growable: false);
+    return List<RescheduleSlotOption>.unmodifiable(available);
   }
 
   Future<MyBookingItem> rescheduleBooking(
     String bookingId, {
-    required String newTimeLabel,
+    required String playDate,
+    required List<RescheduleSlotOption> slots,
   }) async {
-    await Future<void>.delayed(_mockDelay);
-
     if (simulateError) {
       throw const ApiException(
         message: 'Không thể đổi lịch lúc này. Vui lòng thử lại.',
       );
     }
 
-    final int index =
-        _mockBookings.indexWhere((MyBookingItem item) => item.id == bookingId);
-    if (index == -1) {
-      throw const ApiException(message: 'Không tìm thấy đơn đặt sân.');
-    }
-
-    final MyBookingItem updated = _mockBookings[index].copyWith(
-      timeLabel: newTimeLabel,
+    final Map<String, dynamic> response = await _apiClient.post(
+      ApiConstants.bookingRescheduleEndpoint(bookingId),
+      body: <String, dynamic>{
+        'playDate': playDate,
+        'slots': slots
+            .map(
+              (RescheduleSlotOption slot) => <String, dynamic>{
+                'courtId': slot.courtId,
+                'startHour': slot.startHour,
+              },
+            )
+            .toList(growable: false),
+      },
     );
-    _mockBookings[index] = updated;
-    return updated;
+    final Object? rawBooking = response['booking'];
+    if (rawBooking is! Map<String, dynamic>) {
+      throw const ApiException(
+        message: 'Không thể cập nhật thông tin lịch đặt sân.',
+      );
+    }
+    return MyBookingItem.fromJson(rawBooking);
   }
 }

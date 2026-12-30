@@ -241,6 +241,161 @@ class BookingService {
     }
   }
 
+  Future<Map<String, dynamic>> listMyBookings(String userId) async {
+    final List<MyBookingRecord> records =
+        await _repository.listBookingsForUser(userId);
+    return <String, dynamic>{
+      'bookings': records.map(_toMyBookingJson).toList(growable: false),
+      'total': records.length,
+    };
+  }
+
+  Future<Map<String, dynamic>> cancelBooking({
+    required String bookingId,
+    required String userId,
+  }) async {
+    try {
+      final CancelBookingRecord result =
+          await _repository.cancelBookingTransaction(
+        bookingId: bookingId,
+        userId: userId,
+        nowUtc: DateTime.now().toUtc(),
+      );
+      return <String, dynamic>{
+        'booking': _toMyBookingJson(result.booking),
+        'refund': <String, dynamic>{
+          'policyCode': result.refund.policyCode,
+          'policyName': result.refund.policyName,
+          'hoursBefore':
+              double.parse(result.refund.hoursBefore.toStringAsFixed(2)),
+          'refundPercent': result.refund.refundPercent,
+          'refundAmount': result.refund.refundAmount,
+        },
+      };
+    } on BookingNotFoundException catch (error) {
+      throw BookingApiException(
+        statusCode: 404,
+        code: 'BOOKING_NOT_FOUND',
+        message: error.message,
+      );
+    } on BookingForbiddenException catch (error) {
+      throw BookingApiException(
+        statusCode: 403,
+        code: 'FORBIDDEN',
+        message: error.message,
+      );
+    } on BookingConflictException catch (error) {
+      throw BookingApiException(
+        statusCode: 409,
+        code: 'BOOKING_STATE_CONFLICT',
+        message: error.message,
+      );
+    }
+  }
+
+  Future<Map<String, dynamic>> rescheduleBooking({
+    required String bookingId,
+    required String userId,
+    required String playDate,
+    required List<BookingSlotRequest> slots,
+  }) async {
+    final String cleanDate = playDate.trim();
+    if (!_datePattern.hasMatch(cleanDate) ||
+        DateTime.tryParse(cleanDate) == null) {
+      throw const BookingApiException(
+        statusCode: 400,
+        code: 'INVALID_DATE',
+        message: 'Ngày đổi lịch không hợp lệ (định dạng YYYY-MM-DD).',
+      );
+    }
+    if (slots.isEmpty) {
+      throw const BookingApiException(
+        statusCode: 400,
+        code: 'EMPTY_SLOTS',
+        message: 'Vui lòng chọn ít nhất một khung giờ mới.',
+      );
+    }
+
+    try {
+      final MyBookingRecord updated =
+          await _repository.rescheduleBookingTransaction(
+        bookingId: bookingId,
+        userId: userId,
+        newPlayDate: cleanDate,
+        newSlots: slots,
+        nowUtc: DateTime.now().toUtc(),
+      );
+      return <String, dynamic>{
+        'booking': _toMyBookingJson(updated),
+      };
+    } on BookingNotFoundException catch (error) {
+      throw BookingApiException(
+        statusCode: 404,
+        code: 'BOOKING_NOT_FOUND',
+        message: error.message,
+      );
+    } on BookingForbiddenException catch (error) {
+      throw BookingApiException(
+        statusCode: 403,
+        code: 'FORBIDDEN',
+        message: error.message,
+      );
+    } on BookingConflictException catch (error) {
+      throw BookingApiException(
+        statusCode: 409,
+        code: 'RESCHEDULE_CONFLICT',
+        message: error.message,
+      );
+    } on BookingValidationException catch (error) {
+      throw BookingApiException(
+        statusCode: 400,
+        code: error.code,
+        message: error.message,
+      );
+    }
+  }
+
+  Map<String, dynamic> _toMyBookingJson(MyBookingRecord record) {
+    final String tabStatus = switch (record.status) {
+      'completed' => 'completed',
+      'cancelled' || 'expired' => 'cancelled',
+      _ => 'upcoming',
+    };
+    final String itemStatus = switch (record.status) {
+      'held' => 'pending_deposit',
+      'completed' => 'completed',
+      'cancelled' || 'expired' => 'cancelled',
+      _ => 'confirmed',
+    };
+
+    String timeLabel = record.courtAndTimeLabel;
+    if (record.playDate.isNotEmpty) {
+      final DateTime? parsedDate = DateTime.tryParse(record.playDate);
+      if (parsedDate != null) {
+        final String formattedDate = _formatPlayDate(parsedDate);
+        timeLabel = timeLabel.isEmpty
+            ? formattedDate
+            : '$formattedDate • $timeLabel';
+      }
+    }
+
+    return <String, dynamic>{
+      'id': record.id,
+      'bookingCode': '#${record.bookingCode}',
+      'venueId': record.venueId,
+      'courtName': record.venueName,
+      'timeLabel': timeLabel,
+      'playDate': record.playDate,
+      'slotCount': record.slotCount,
+      'address': record.address,
+      'qrPayload': record.qrToken ?? '',
+      'tabStatus': tabStatus,
+      'itemStatus': itemStatus,
+      'depositAmount': record.depositAmount,
+      'totalAmount': record.totalAmount,
+    };
+  }
+
   String _buildVietQrUrl({
     required int amount,
     required String bookingCode,

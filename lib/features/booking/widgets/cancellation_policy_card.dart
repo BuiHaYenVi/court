@@ -82,13 +82,25 @@ class CancellationPolicyCard extends StatelessWidget {
                   ),
                   SizedBox(height: 10),
                   _PolicyRow(
-                    condition: 'Hủy trước 24 – 48 giờ',
+                    condition: 'Hủy trước 24 – dưới 48 giờ',
                     refundLabel: 'Hoàn 70%',
                     refundStyle: AppTextStyles.policyRefundPartial,
                   ),
                   SizedBox(height: 10),
                   _PolicyRow(
-                    condition: 'Hủy dưới 6 giờ trước giờ chơi',
+                    condition: 'Hủy trước 12 – dưới 24 giờ',
+                    refundLabel: 'Hoàn 50%',
+                    refundStyle: AppTextStyles.policyRefundPartial,
+                  ),
+                  SizedBox(height: 10),
+                  _PolicyRow(
+                    condition: 'Hủy trước 6 – dưới 12 giờ',
+                    refundLabel: 'Hoàn 30%',
+                    refundStyle: AppTextStyles.policyRefundPartial,
+                  ),
+                  SizedBox(height: 10),
+                  _PolicyRow(
+                    condition: 'Hủy dưới 6 giờ hoặc no-show',
                     refundLabel: 'Hoàn 0%',
                     refundStyle: AppTextStyles.policyRefundNone,
                   ),
