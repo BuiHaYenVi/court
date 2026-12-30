@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:shelf/shelf.dart';
 
@@ -50,7 +51,9 @@ Middleware errorHandlerMiddleware() {
     return (Request request) async {
       try {
         return await innerHandler(request);
-      } catch (_) {
+      } catch (error, stackTrace) {
+        stderr.writeln('Unhandled server error: $error');
+        stderr.writeln(stackTrace);
         return errorResponse(
           500,
           code: 'INTERNAL_ERROR',

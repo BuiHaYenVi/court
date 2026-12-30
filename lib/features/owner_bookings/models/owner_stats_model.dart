@@ -1,85 +1,55 @@
-class HourlyOccupancyItem {
-  const HourlyOccupancyItem({
-    required this.timeLabel,
-    required this.occupancyPercent,
-    required this.isPeakHour,
-  });
-
-  final String timeLabel;
-  final int occupancyPercent;
-  final bool isPeakHour;
-
-  factory HourlyOccupancyItem.fromJson(Map<String, dynamic> json) {
-    return HourlyOccupancyItem(
-      timeLabel: json['timeLabel'] as String? ?? '',
-      occupancyPercent: (json['occupancyPercent'] as num?)?.toInt() ?? 0,
-      isPeakHour: json['isPeakHour'] as bool? ?? false,
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return <String, dynamic>{
-      'timeLabel': timeLabel,
-      'occupancyPercent': occupancyPercent,
-      'isPeakHour': isPeakHour,
-    };
-  }
-}
-
 class OwnerDashboardStats {
   const OwnerDashboardStats({
+    required this.venueId,
     required this.venueName,
-    required this.todayRevenue,
-    required this.revenueGrowthLabel,
-    required this.collectedDeposit,
+    required this.range,
+    required this.startDate,
+    required this.endDate,
     required this.totalBookings,
-    required this.courtCapacityLabel,
-    required this.cancelledOrNoShow,
-    required this.cancelRateLabel,
-    required this.hourlyOccupancy,
+    required this.confirmedCount,
+    required this.checkedInCount,
+    required this.cancelledCount,
+    required this.grossDeposit,
+    required this.refundedAmount,
+    required this.netRevenue,
+    required this.occupiedSlots,
+    required this.totalCapacitySlots,
+    required this.occupancyRate,
   });
 
+  final String venueId;
   final String venueName;
-  final int todayRevenue;
-  final String revenueGrowthLabel;
-  final int collectedDeposit;
+  final String range;
+  final String startDate;
+  final String endDate;
   final int totalBookings;
-  final String courtCapacityLabel;
-  final int cancelledOrNoShow;
-  final String cancelRateLabel;
-  final List<HourlyOccupancyItem> hourlyOccupancy;
+  final int confirmedCount;
+  final int checkedInCount;
+  final int cancelledCount;
+  final int grossDeposit;
+  final int refundedAmount;
+  final int netRevenue;
+  final int occupiedSlots;
+  final int totalCapacitySlots;
+  final double occupancyRate;
 
   factory OwnerDashboardStats.fromJson(Map<String, dynamic> json) {
-    final List<Object?> rawHourly =
-        json['hourlyOccupancy'] as List<Object?>? ?? const <Object?>[];
     return OwnerDashboardStats(
+      venueId: json['venueId'] as String? ?? '',
       venueName: json['venueName'] as String? ?? '',
-      todayRevenue: (json['todayRevenue'] as num?)?.toInt() ?? 0,
-      revenueGrowthLabel: json['revenueGrowthLabel'] as String? ?? '',
-      collectedDeposit: (json['collectedDeposit'] as num?)?.toInt() ?? 0,
+      range: json['range'] as String? ?? 'week',
+      startDate: json['startDate'] as String? ?? '',
+      endDate: json['endDate'] as String? ?? '',
       totalBookings: (json['totalBookings'] as num?)?.toInt() ?? 0,
-      courtCapacityLabel: json['courtCapacityLabel'] as String? ?? '',
-      cancelledOrNoShow: (json['cancelledOrNoShow'] as num?)?.toInt() ?? 0,
-      cancelRateLabel: json['cancelRateLabel'] as String? ?? '',
-      hourlyOccupancy: rawHourly
-          .whereType<Map<String, dynamic>>()
-          .map(HourlyOccupancyItem.fromJson)
-          .toList(growable: false),
+      confirmedCount: (json['confirmedCount'] as num?)?.toInt() ?? 0,
+      checkedInCount: (json['checkedInCount'] as num?)?.toInt() ?? 0,
+      cancelledCount: (json['cancelledCount'] as num?)?.toInt() ?? 0,
+      grossDeposit: (json['grossDeposit'] as num?)?.toInt() ?? 0,
+      refundedAmount: (json['refundedAmount'] as num?)?.toInt() ?? 0,
+      netRevenue: (json['netRevenue'] as num?)?.toInt() ?? 0,
+      occupiedSlots: (json['occupiedSlots'] as num?)?.toInt() ?? 0,
+      totalCapacitySlots: (json['totalCapacitySlots'] as num?)?.toInt() ?? 0,
+      occupancyRate: (json['occupancyRate'] as num?)?.toDouble() ?? 0.0,
     );
-  }
-
-  Map<String, dynamic> toJson() {
-    return <String, dynamic>{
-      'venueName': venueName,
-      'todayRevenue': todayRevenue,
-      'revenueGrowthLabel': revenueGrowthLabel,
-      'collectedDeposit': collectedDeposit,
-      'totalBookings': totalBookings,
-      'courtCapacityLabel': courtCapacityLabel,
-      'cancelledOrNoShow': cancelledOrNoShow,
-      'cancelRateLabel': cancelRateLabel,
-      'hourlyOccupancy':
-          hourlyOccupancy.map((HourlyOccupancyItem item) => item.toJson()).toList(),
-    };
   }
 }

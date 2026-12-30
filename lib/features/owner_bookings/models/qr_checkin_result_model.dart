@@ -2,62 +2,38 @@ class QrCheckinResultModel {
   const QrCheckinResultModel({
     required this.bookingId,
     required this.bookingCode,
+    required this.venueName,
     required this.customerName,
-    required this.courtAndTimeLabel,
-    required this.depositNote,
+    required this.totalAmount,
+    required this.depositAmount,
     required this.remainingAmount,
-    this.isCheckedIn = false,
+    required this.status,
+    this.checkedInAt,
   });
 
   final String bookingId;
   final String bookingCode;
+  final String venueName;
   final String customerName;
-  final String courtAndTimeLabel;
-  final String depositNote;
+  final int totalAmount;
+  final int depositAmount;
   final int remainingAmount;
-  final bool isCheckedIn;
+  final String status;
+  final String? checkedInAt;
 
-  QrCheckinResultModel copyWith({
-    String? bookingId,
-    String? bookingCode,
-    String? customerName,
-    String? courtAndTimeLabel,
-    String? depositNote,
-    int? remainingAmount,
-    bool? isCheckedIn,
-  }) {
-    return QrCheckinResultModel(
-      bookingId: bookingId ?? this.bookingId,
-      bookingCode: bookingCode ?? this.bookingCode,
-      customerName: customerName ?? this.customerName,
-      courtAndTimeLabel: courtAndTimeLabel ?? this.courtAndTimeLabel,
-      depositNote: depositNote ?? this.depositNote,
-      remainingAmount: remainingAmount ?? this.remainingAmount,
-      isCheckedIn: isCheckedIn ?? this.isCheckedIn,
-    );
-  }
+  bool get isCheckedIn => status == 'checked_in';
 
   factory QrCheckinResultModel.fromJson(Map<String, dynamic> json) {
     return QrCheckinResultModel(
       bookingId: json['bookingId'] as String? ?? '',
       bookingCode: json['bookingCode'] as String? ?? '',
+      venueName: json['venueName'] as String? ?? '',
       customerName: json['customerName'] as String? ?? '',
-      courtAndTimeLabel: json['courtAndTimeLabel'] as String? ?? '',
-      depositNote: json['depositNote'] as String? ?? '',
+      totalAmount: (json['totalAmount'] as num?)?.toInt() ?? 0,
+      depositAmount: (json['depositAmount'] as num?)?.toInt() ?? 0,
       remainingAmount: (json['remainingAmount'] as num?)?.toInt() ?? 0,
-      isCheckedIn: json['isCheckedIn'] as bool? ?? false,
+      status: json['status'] as String? ?? 'checked_in',
+      checkedInAt: json['checkedInAt'] as String?,
     );
-  }
-
-  Map<String, dynamic> toJson() {
-    return <String, dynamic>{
-      'bookingId': bookingId,
-      'bookingCode': bookingCode,
-      'customerName': customerName,
-      'courtAndTimeLabel': courtAndTimeLabel,
-      'depositNote': depositNote,
-      'remainingAmount': remainingAmount,
-      'isCheckedIn': isCheckedIn,
-    };
   }
 }

@@ -15,38 +15,42 @@ class OwnerScheduleProvider extends ChangeNotifier {
   final OwnerScheduleService _service;
   final Duration tickDuration;
 
-  static final DateTime _defaultDate = DateTime(2026, 12, 28);
-
-  DateTime _selectedDate = _defaultDate;
-  OwnerDaySchedule? _daySchedule;
+  List<OwnerVenueOption> _venues = <OwnerVenueOption>[];
+  String? _selectedVenueId;
+  DateTime _selectedDate = _today();
+  OwnerDaySchedule? _schedule;
   bool _isLoading = false;
   bool _isSubmitting = false;
-  bool _hasInitialized = false;
   String? _errorMessage;
-  bool _isDisposed = false;
+  String? _actionErrorMessage;
+  bool _hasInitialized = false;
   Timer? _countdownTimer;
+  bool _isDisposed = false;
   int _requestId = 0;
 
+  static DateTime _today() {
+    final DateTime now = DateTime.now();
+    return DateTime(now.year, now.month, now.day);
+  }
+
+  List<OwnerVenueOption> get venues =>
+      List<OwnerVenueOption>.unmodifiable(_venues);
+  String? get selectedVenueId => _selectedVenueId;
   DateTime get selectedDate => _selectedDate;
-  OwnerDaySchedule? get daySchedule => _daySchedule;
+  OwnerDaySchedule? get schedule => _schedule;
   bool get isLoading => _isLoading;
   bool get isSubmitting => _isSubmitting;
   String? get errorMessage => _errorMessage;
+  String? get actionErrorMessage => _actionErrorMessage;
   bool get hasError => _errorMessage != null;
   bool get isEmpty =>
       !_isLoading &&
       _errorMessage == null &&
-      (_daySchedule == null || _daySchedule!.slots.isEmpty);
-
-  String get venueName => _daySchedule?.venueName ?? 'Phú Thọ Arena';
-  String get timeRangeLabel => _daySchedule?.timeRangeLabel ?? '17:00 - 21:00';
-  int get totalSessionsToday => _daySchedule?.totalSessionsToday ?? 0;
-  int get availableCount => _daySchedule?.availableCount ?? 0;
-
-  List<OwnerScheduleSlot> get slots =>
-      List<OwnerScheduleSlot>.unmodifiable(_daySchedule?.slots ?? const <OwnerScheduleSlot>[]);
+      (_schedule == null || _schedule!.slots.isEmpty);
 
   List<String> get courtNames {
+    final List<OwnerScheduleSlot> slots =
+        _schedule?.slots ?? const <OwnerScheduleSlot>[];
     final List<String> names = <String>[];
     for (final OwnerScheduleSlot slot in slots) {
       if (!names.contains(slot.courtName)) {
@@ -57,6 +61,8 @@ class OwnerScheduleProvider extends ChangeNotifier {
   }
 
   List<String> get timeLabels {
+    final List<OwnerScheduleSlot> slots =
+        _schedule?.slots ?? const <OwnerScheduleSlot>[];
     final List<String> labels = <String>[];
     for (final OwnerScheduleSlot slot in slots) {
       if (!labels.contains(slot.timeLabel)) {
@@ -66,44 +72,41 @@ class OwnerScheduleProvider extends ChangeNotifier {
     return List<String>.unmodifiable(labels);
   }
 
-  String get formattedSelectedDate {
-    final String weekday = switch (_selectedDate.weekday) {
-      DateTime.monday => 'Thứ 2',
-      DateTime.tuesday => 'Thứ 3',
-      DateTime.wednesday => 'Thứ 4',
-      DateTime.thursday => 'Thứ 5',
-      DateTime.friday => 'Thứ 6',
-      DateTime.saturday => 'Thứ 7',
-      _ => 'Chủ nhật',
-    };
-    final String day = _selectedDate.day.toString().padLeft(2, '0');
-    final String month = _selectedDate.month.toString().padLeft(2, '0');
-    return '$weekday, $day/$month/${_selectedDate.year}';
-  }
-
   Future<void> initialize() async {
     if (_hasInitialized) {
-      _syncCountdownTimer();
       return;
     }
     _hasInitialized = true;
-    await loadSchedule();
+    await loadVenuesAndSchedule();
   }
 
-  Future<void> loadSchedule() async {
+  Future<void> loadVenuesAndSchedule() async {
     final int currentRequestId = ++_requestId;
-    _countdownTimer?.cancel();
     _isLoading = true;
     _errorMessage = null;
     _safeNotifyListeners();
 
     try {
-      final OwnerDaySchedule result =
-          await _service.fetchDaySchedule(_selectedDate);
+      final List<OwnerVenueOption> fetchedVenues = await _service.fetchVenues();
       if (_isDisposed || currentRequestId != _requestId) {
         return;
       }
-      _daySchedule = result;
+      _venues = fetchedVenues;
+      if (_venues.isEmpty) {
+        _selectedVenueId = null;
+        _schedule = null;
+        _errorMessage = null;
+        return;
+      }
+      _selectedVenueId ??= _venues.first.id;
+      final OwnerDaySchedule loaded = await _service.fetchDaySchedule(
+        venueId: _selectedVenueId!,
+        date: _selectedDate,
+      );
+      if (_isDisposed || currentRequestId != _requestId) {
+        return;
+      }
+      _schedule = loaded;
       _errorMessage = null;
       _syncCountdownTimer();
     } on ApiException catch (error) {
@@ -115,7 +118,7 @@ class OwnerScheduleProvider extends ChangeNotifier {
       if (_isDisposed || currentRequestId != _requestId) {
         return;
       }
-      _errorMessage = 'Đã xảy ra lỗi khi tải lịch sân. Vui lòng thử lại.';
+      _errorMessage = 'Không thể tải lịch sân lúc này. Vui lòng thử lại.';
     } finally {
       if (!_isDisposed && currentRequestId == _requestId) {
         _isLoading = false;
@@ -124,7 +127,13 @@ class OwnerScheduleProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> retry() => loadSchedule();
+  Future<void> selectVenue(String venueId) async {
+    if (_selectedVenueId == venueId) {
+      return;
+    }
+    _selectedVenueId = venueId;
+    await loadSchedule();
+  }
 
   Future<void> goToPreviousDay() async {
     _selectedDate = _selectedDate.subtract(const Duration(days: 1));
@@ -136,37 +145,113 @@ class OwnerScheduleProvider extends ChangeNotifier {
     await loadSchedule();
   }
 
-  Future<bool> lockSlot({
-    required String courtName,
-    required String timeLabel,
-    required OwnerLockMode mode,
-    required String customerNote,
-  }) async {
-    if (_isSubmitting) {
-      return false;
+  Future<void> loadSchedule() async {
+    final String? venueId = _selectedVenueId;
+    if (venueId == null || venueId.isEmpty) {
+      await loadVenuesAndSchedule();
+      return;
     }
-    final int currentRequestId = _requestId;
-    _isSubmitting = true;
+
+    final int currentRequestId = ++_requestId;
+    _isLoading = true;
+    _errorMessage = null;
     _safeNotifyListeners();
 
     try {
-      final OwnerDaySchedule updated = await _service.lockSlot(
+      final OwnerDaySchedule loaded = await _service.fetchDaySchedule(
+        venueId: venueId,
         date: _selectedDate,
-        courtName: courtName,
-        timeLabel: timeLabel,
-        mode: mode,
-        customerNote: customerNote,
       );
       if (_isDisposed || currentRequestId != _requestId) {
-        return false;
+        return;
       }
-      _daySchedule = updated;
+      _schedule = loaded;
+      _errorMessage = null;
       _syncCountdownTimer();
-      return true;
-    } on ApiException {
-      return false;
+    } on ApiException catch (error) {
+      if (_isDisposed || currentRequestId != _requestId) {
+        return;
+      }
+      _errorMessage = error.message;
+    } catch (_) {
+      if (_isDisposed || currentRequestId != _requestId) {
+        return;
+      }
+      _errorMessage = 'Không thể tải lịch sân lúc này. Vui lòng thử lại.';
     } finally {
       if (!_isDisposed && currentRequestId == _requestId) {
+        _isLoading = false;
+        _safeNotifyListeners();
+      }
+    }
+  }
+
+  Future<void> retry() => loadSchedule();
+
+  Future<bool> blockSlot({
+    required OwnerScheduleSlot slot,
+    required String reason,
+  }) async {
+    final String? venueId = _selectedVenueId;
+    if (venueId == null || _isSubmitting) {
+      return false;
+    }
+
+    _isSubmitting = true;
+    _actionErrorMessage = null;
+    _safeNotifyListeners();
+
+    try {
+      await _service.blockSlot(
+        venueId: venueId,
+        courtId: slot.courtId,
+        date: _selectedDate,
+        startHour: slot.startHour,
+        reason: reason,
+      );
+      if (_isDisposed) {
+        return false;
+      }
+      await loadSchedule();
+      return true;
+    } on ApiException catch (error) {
+      _actionErrorMessage = error.message;
+      return false;
+    } catch (_) {
+      _actionErrorMessage = 'Không thể khóa khung giờ lúc này.';
+      return false;
+    } finally {
+      if (!_isDisposed) {
+        _isSubmitting = false;
+        _safeNotifyListeners();
+      }
+    }
+  }
+
+  Future<bool> unblockSlot(String blockId) async {
+    if (_isSubmitting) {
+      return false;
+    }
+
+    _isSubmitting = true;
+    _actionErrorMessage = null;
+    _safeNotifyListeners();
+
+    try {
+      await _service.unblockSlot(blockId);
+      if (_isDisposed) {
+        return false;
+      }
+      await loadSchedule();
+      return true;
+    } on ApiException catch (error) {
+      _actionErrorMessage = error.message;
+      return false;
+    } catch (_) {
+      _actionErrorMessage = 'Không thể mở khóa khung giờ lúc này.';
+      return false;
+    } finally {
+      if (!_isDisposed) {
         _isSubmitting = false;
         _safeNotifyListeners();
       }
@@ -174,75 +259,57 @@ class OwnerScheduleProvider extends ChangeNotifier {
   }
 
   void _syncCountdownTimer() {
-    final bool hasHoldingSlots = slots.any(
-      (OwnerScheduleSlot slot) =>
-          slot.status == OwnerSlotStatus.holding &&
-          (slot.remainingSeconds ?? 0) > 0,
-    );
-    if (!hasHoldingSlots) {
+    final bool hasHolding = _schedule?.slots.any(
+          (OwnerScheduleSlot slot) =>
+              slot.status == OwnerSlotStatus.holding &&
+              (slot.remainingSeconds ?? 0) > 0,
+        ) ??
+        false;
+
+    if (!hasHolding) {
       _countdownTimer?.cancel();
       _countdownTimer = null;
       return;
     }
+
     _countdownTimer?.cancel();
-    _countdownTimer = Timer.periodic(tickDuration, _handleCountdownTick);
-  }
-
-  void _handleCountdownTick(Timer timer) {
-    final OwnerDaySchedule? current = _daySchedule;
-    if (_isDisposed || current == null) {
-      timer.cancel();
-      return;
-    }
-
-    bool changed = false;
-    bool hasRemainingHold = false;
-    final List<OwnerScheduleSlot> nextSlots =
-        current.slots.map((OwnerScheduleSlot slot) {
-      if (slot.status != OwnerSlotStatus.holding ||
-          slot.remainingSeconds == null) {
+    _countdownTimer = Timer.periodic(tickDuration, (_) {
+      if (_isDisposed || _schedule == null) {
+        _countdownTimer?.cancel();
+        return;
+      }
+      bool changed = false;
+      final List<OwnerScheduleSlot> updated = _schedule!.slots.map((slot) {
+        if (slot.status == OwnerSlotStatus.holding &&
+            (slot.remainingSeconds ?? 0) > 0) {
+          changed = true;
+          return slot.copyWith(remainingSeconds: slot.remainingSeconds! - 1);
+        }
         return slot;
+      }).toList(growable: false);
+      if (changed) {
+        _schedule = _schedule!.copyWith(slots: updated);
+        _safeNotifyListeners();
+      } else {
+        _countdownTimer?.cancel();
+        _countdownTimer = null;
       }
-      changed = true;
-      final int nextSeconds = slot.remainingSeconds! - 1;
-      if (nextSeconds <= 0) {
-        return slot.copyWith(
-          status: OwnerSlotStatus.available,
-          titleLabel: 'Trống',
-          clearSubtitle: true,
-          clearRemainingSeconds: true,
-        );
-      }
-      hasRemainingHold = true;
-      return slot.copyWith(remainingSeconds: nextSeconds);
-    }).toList(growable: false);
-
-    if (!hasRemainingHold) {
-      timer.cancel();
-      _countdownTimer = null;
-    }
-
-    if (changed) {
-      _daySchedule = current.copyWith(slots: nextSlots);
-      _safeNotifyListeners();
-    }
-  }
-
-  void stopCountdown() {
-    _countdownTimer?.cancel();
-    _countdownTimer = null;
+    });
   }
 
   void resetState({bool notify = true}) {
     _countdownTimer?.cancel();
     _countdownTimer = null;
     _requestId++;
-    _selectedDate = _defaultDate;
-    _daySchedule = null;
+    _venues = <OwnerVenueOption>[];
+    _selectedVenueId = null;
+    _selectedDate = _today();
+    _schedule = null;
     _isLoading = false;
     _isSubmitting = false;
-    _hasInitialized = false;
     _errorMessage = null;
+    _actionErrorMessage = null;
+    _hasInitialized = false;
     if (notify) {
       _safeNotifyListeners();
     }

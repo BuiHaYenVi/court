@@ -33,10 +33,13 @@ class ApiConstants {
   static String bookingPaymentStatusEndpoint(String bookingId) =>
       '/bookings/$bookingId/payment-status';
 
+  static const String ownerVenuesEndpoint = '/owner/venues';
   static const String ownerScheduleEndpoint = '/owner/schedule';
-  static const String ownerScheduleLockEndpoint = '/owner/schedule/lock';
+  static const String ownerBlockSlotEndpoint = '/owner/slots/block';
+  static String ownerUnblockSlotEndpoint(String blockId) =>
+      '/owner/slots/block/$blockId';
   static const String ownerBookingsEndpoint = '/owner/bookings';
-  static const String ownerCheckinLookupEndpoint = '/owner/checkin/lookup';
+  static const String ownerCheckInEndpoint = '/owner/check-in';
   static const String ownerStatsEndpoint = '/owner/stats';
 
   static const String badmintonCourtImage = 'assets/images/badminton_arena.jpg';

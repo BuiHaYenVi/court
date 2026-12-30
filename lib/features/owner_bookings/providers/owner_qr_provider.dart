@@ -9,156 +9,75 @@ class OwnerQrProvider extends ChangeNotifier {
 
   final OwnerBookingsService _service;
 
-  static const String demoQrPayload = 'ONTO-CHECKIN-8492-PHUTHO';
-  static const Duration _duplicateCooldown = Duration(seconds: 2);
-
-  bool _isTorchOn = false;
-  bool _isScanning = true;
-  bool _isLookingUp = false;
   bool _isSubmitting = false;
-  QrCheckinResultModel? _scannedResult;
+  QrCheckinResultModel? _lastResult;
   String? _errorMessage;
-  String? _lastScannedCode;
-  DateTime? _lastScanTimestamp;
-  bool _hasInitialized = false;
   bool _isDisposed = false;
-  int _requestId = 0;
 
-  bool get isTorchOn => _isTorchOn;
-  bool get isScanning => _isScanning;
-  bool get isLookingUp => _isLookingUp;
   bool get isSubmitting => _isSubmitting;
-  QrCheckinResultModel? get scannedResult => _scannedResult;
+  QrCheckinResultModel? get lastResult => _lastResult;
   String? get errorMessage => _errorMessage;
   bool get hasError => _errorMessage != null;
 
-  Future<void> initialize({bool autoLoadDemo = true}) async {
-    if (_hasInitialized) {
-      return;
-    }
-    _hasInitialized = true;
-    if (autoLoadDemo) {
-      await onQrDetected(demoQrPayload);
-    }
-  }
-
-  void toggleTorch() {
-    _isTorchOn = !_isTorchOn;
-    _safeNotifyListeners();
-  }
-
-  Future<void> onQrDetected(String code) async {
-    final String normalized = code.trim();
-    if (normalized.isEmpty || _isLookingUp || _isSubmitting) {
-      return;
-    }
-
-    final DateTime now = DateTime.now();
-    final bool isRecentDuplicate = _lastScannedCode == normalized &&
-        _lastScanTimestamp != null &&
-        now.difference(_lastScanTimestamp!) < _duplicateCooldown;
-    if (isRecentDuplicate && _scannedResult != null && _errorMessage == null) {
-      return;
-    }
-
-    final int currentRequestId = ++_requestId;
-    _lastScannedCode = normalized;
-    _lastScanTimestamp = now;
-    _isScanning = false;
-    _isLookingUp = true;
-    _errorMessage = null;
-    _safeNotifyListeners();
-
-    try {
-      final QrCheckinResultModel result =
-          await _service.lookupBookingByQr(normalized);
-      if (_isDisposed || currentRequestId != _requestId) {
-        return;
-      }
-      _scannedResult = result;
-      _errorMessage = null;
-    } on ApiException catch (error) {
-      if (_isDisposed || currentRequestId != _requestId) {
-        return;
-      }
-      _scannedResult = null;
-      _errorMessage = error.message;
-    } catch (_) {
-      if (_isDisposed || currentRequestId != _requestId) {
-        return;
-      }
-      _scannedResult = null;
-      _errorMessage = 'Đã xảy ra lỗi khi đọc mã QR. Vui lòng thử lại.';
-    } finally {
-      if (!_isDisposed && currentRequestId == _requestId) {
-        _isLookingUp = false;
-        _safeNotifyListeners();
-      }
-    }
-  }
-
-  Future<void> retryLastScan() async {
-    final String code = _lastScannedCode ?? demoQrPayload;
-    _lastScanTimestamp = null;
-    await onQrDetected(code);
-  }
-
-  Future<bool> confirmCheckIn() async {
-    final QrCheckinResultModel? current = _scannedResult;
-    if (current == null || current.isCheckedIn || _isSubmitting) {
+  Future<bool> submitCheckIn(String rawInput) async {
+    final String clean = rawInput.trim();
+    if (clean.isEmpty) {
+      _errorMessage = 'Vui lòng nhập mã QR (SBCHECKIN-...) hoặc mã đơn (#SB...).';
+      _lastResult = null;
+      _safeNotifyListeners();
       return false;
     }
 
-    final int currentRequestId = _requestId;
     _isSubmitting = true;
     _errorMessage = null;
+    _lastResult = null;
     _safeNotifyListeners();
 
+    final bool isQrToken = clean.toUpperCase().startsWith('SBCHECKIN-');
+
     try {
-      final QrCheckinResultModel updated =
-          await _service.confirmCheckIn(current.bookingId);
-      if (_isDisposed || currentRequestId != _requestId) {
+      final QrCheckinResultModel result = await _service.checkIn(
+        qrPayload: isQrToken ? clean : null,
+        bookingCode: isQrToken ? null : clean,
+      );
+      if (_isDisposed) {
         return false;
       }
-      _scannedResult = updated;
+      _lastResult = result;
+      _errorMessage = null;
       return true;
     } on ApiException catch (error) {
-      if (_isDisposed || currentRequestId != _requestId) {
+      if (_isDisposed) {
         return false;
       }
       _errorMessage = error.message;
+      _lastResult = null;
+      return false;
+    } catch (_) {
+      if (_isDisposed) {
+        return false;
+      }
+      _errorMessage = 'Không thể thực hiện check-in lúc này.';
+      _lastResult = null;
       return false;
     } finally {
-      if (!_isDisposed && currentRequestId == _requestId) {
+      if (!_isDisposed) {
         _isSubmitting = false;
         _safeNotifyListeners();
       }
     }
   }
 
-  void resetScanner() {
-    _requestId++;
-    _isScanning = true;
-    _isLookingUp = false;
-    _isSubmitting = false;
-    _scannedResult = null;
+  void clearResult() {
+    _lastResult = null;
     _errorMessage = null;
-    _lastScannedCode = null;
-    _lastScanTimestamp = null;
     _safeNotifyListeners();
   }
 
   void resetState({bool notify = true}) {
-    _requestId++;
-    _isTorchOn = false;
-    _isScanning = true;
-    _isLookingUp = false;
     _isSubmitting = false;
-    _scannedResult = null;
+    _lastResult = null;
     _errorMessage = null;
-    _lastScannedCode = null;
-    _lastScanTimestamp = null;
-    _hasInitialized = false;
     if (notify) {
       _safeNotifyListeners();
     }

@@ -8,10 +8,10 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/widgets/app_empty_view.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/app_loading_view.dart';
+import '../../owner_schedule/models/owner_schedule_model.dart';
 import '../models/owner_booking_model.dart';
+import '../models/qr_checkin_result_model.dart';
 import '../providers/owner_bookings_provider.dart';
-import '../widgets/owner_booking_card.dart';
-import '../widgets/owner_booking_filter_bar.dart';
 
 class OwnerBookingsScreen extends StatefulWidget {
   const OwnerBookingsScreen({super.key});
@@ -21,28 +21,31 @@ class OwnerBookingsScreen extends StatefulWidget {
 }
 
 class _OwnerBookingsScreenState extends State<OwnerBookingsScreen> {
-  late final OwnerBookingsProvider _bookingsProvider;
+  static const List<OwnerBookingStatus> _filterOptions =
+      <OwnerBookingStatus>[
+    OwnerBookingStatus.all,
+    OwnerBookingStatus.confirmed,
+    OwnerBookingStatus.checkedIn,
+    OwnerBookingStatus.cancelled,
+    OwnerBookingStatus.expired,
+  ];
 
   @override
   void initState() {
     super.initState();
-    _bookingsProvider = context.read<OwnerBookingsProvider>();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
         return;
       }
-      _bookingsProvider.initialize();
+      context.read<OwnerBookingsProvider>().initialize();
     });
   }
 
-  @override
-  void dispose() {
-    _bookingsProvider.stopCountdown();
-    super.dispose();
-  }
-
-  Future<void> _handleConfirm(OwnerBookingItem booking) async {
-    final bool success = await _bookingsProvider.confirmBooking(booking.id);
+  Future<void> _handleCheckIn(
+    OwnerBookingsProvider provider,
+    OwnerBookingItem item,
+  ) async {
+    final QrCheckinResultModel? result = await provider.checkInBooking(item);
     if (!mounted) {
       return;
     }
@@ -51,43 +54,10 @@ class _OwnerBookingsScreenState extends State<OwnerBookingsScreen> {
       ..showSnackBar(
         SnackBar(
           content: Text(
-            success
-                ? 'Đã xác nhận đơn ${booking.bookingCode} (${booking.customerName}).'
-                : 'Không thể xác nhận đơn lúc này. Vui lòng thử lại.',
-          ),
-        ),
-      );
-  }
-
-  Future<void> _handleCancelOrRefund(OwnerBookingItem booking) async {
-    final bool? confirmed = await showModalBottomSheet<bool>(
-      context: context,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: AppRadius.sheetTopBorder,
-      ),
-      builder: (BuildContext sheetContext) {
-        return _CancelRefundConfirmationSheet(booking: booking);
-      },
-    );
-
-    if (!mounted || confirmed != true) {
-      return;
-    }
-
-    final bool success =
-        await _bookingsProvider.cancelOrRefundBooking(booking.id);
-    if (!mounted) {
-      return;
-    }
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            success
-                ? 'Đã hủy và xử lý hoàn tiền cho đơn ${booking.bookingCode}.'
-                : 'Không thể hủy đơn lúc này. Vui lòng thử lại.',
+            result != null
+                ? 'Check-in thành công ${result.bookingCode} • Thu thêm ${CurrencyFormatter.formatVnd(result.remainingAmount)}'
+                : (provider.actionErrorMessage ??
+                    'Không thể check-in đơn lúc này.'),
           ),
         ),
       );
@@ -104,10 +74,94 @@ class _OwnerBookingsScreenState extends State<OwnerBookingsScreen> {
         bottom: false,
         child: Column(
           children: <Widget>[
-            OwnerBookingFilterBar(
-              selectedFilter: provider.selectedFilter,
-              filteredCount: provider.filteredCount,
-              onFilterSelected: provider.selectFilter,
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+              decoration: const BoxDecoration(
+                color: AppColors.surface,
+                border: Border(
+                  bottom: BorderSide(color: AppColors.divider, width: 1),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      const Expanded(
+                        child: Text(
+                          'Quản lý đơn đặt',
+                          style: AppTextStyles.screenHeaderTitle,
+                        ),
+                      ),
+                      if (!provider.isLoading && !provider.hasError)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: const BoxDecoration(
+                            color: AppColors.primarySoft,
+                            borderRadius: AppRadius.pillBorder,
+                          ),
+                          child: Text(
+                            '${provider.bookings.length} đơn',
+                            style: AppTextStyles.paymentBadge,
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (provider.venues.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 36,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: provider.venues.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (BuildContext context, int index) {
+                          final OwnerVenueOption venue = provider.venues[index];
+                          final bool selected =
+                              venue.id == provider.selectedVenueId;
+                          return ChoiceChip(
+                            label: Text(venue.name),
+                            selected: selected,
+                            selectedColor: AppColors.primaryDark,
+                            backgroundColor: AppColors.inputFill,
+                            labelStyle: selected
+                                ? AppTextStyles.chipActive
+                                : AppTextStyles.chipInactive,
+                            onSelected: (_) => provider.selectVenue(venue.id),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 36,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _filterOptions.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (BuildContext context, int index) {
+                        final OwnerBookingStatus option = _filterOptions[index];
+                        final bool selected = option == provider.selectedFilter;
+                        return ChoiceChip(
+                          label: Text(option.label),
+                          selected: selected,
+                          selectedColor: AppColors.primary,
+                          backgroundColor: AppColors.inputFill,
+                          labelStyle: selected
+                              ? AppTextStyles.chipActive
+                              : AppTextStyles.chipInactive,
+                          onSelected: (_) => provider.selectFilter(option),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
             ),
             Expanded(
               child: RefreshIndicator(
@@ -126,17 +180,15 @@ class _OwnerBookingsScreenState extends State<OwnerBookingsScreen> {
     if (provider.isLoading) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-        children: const <Widget>[
-          AppLoadingView(itemCount: 3),
-        ],
+        padding: const EdgeInsets.all(16),
+        children: const <Widget>[AppLoadingView(itemCount: 2)],
       );
     }
 
     if (provider.hasError) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 32, 16, 24),
+        padding: const EdgeInsets.all(24),
         children: <Widget>[
           AppErrorView(
             message: provider.errorMessage!,
@@ -149,145 +201,148 @@ class _OwnerBookingsScreenState extends State<OwnerBookingsScreen> {
     if (provider.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 32, 16, 24),
-        children: <Widget>[
+        padding: const EdgeInsets.all(24),
+        children: const <Widget>[
           AppEmptyView(
             title: 'Không có đơn đặt phù hợp',
-            message:
-                'Hiện chưa có đơn đặt sân nào ở trạng thái "${provider.selectedFilter.label}".',
+            message: 'Chưa có đơn đặt sân nào khớp với bộ lọc hiện tại.',
             icon: Icons.assignment_outlined,
-            actionLabel: provider.selectedFilter != OwnerBookingStatus.all
-                ? 'Xem tất cả đơn'
-                : null,
-            onAction: provider.selectedFilter != OwnerBookingStatus.all
-                ? () => provider.selectFilter(OwnerBookingStatus.all)
-                : null,
           ),
         ],
       );
     }
 
-    final List<OwnerBookingItem> bookings = provider.filteredBookings;
     return ListView.separated(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-      itemCount: bookings.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 16),
+      itemCount: provider.bookings.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 14),
       itemBuilder: (BuildContext context, int index) {
-        final OwnerBookingItem booking = bookings[index];
-        return OwnerBookingCard(
-          booking: booking,
+        final OwnerBookingItem item = provider.bookings[index];
+        return _OwnerBookingCard(
+          item: item,
           isSubmitting: provider.isSubmitting,
-          onConfirmTap: () => _handleConfirm(booking),
-          onCancelOrRefundTap: () => _handleCancelOrRefund(booking),
+          onCheckInTap:
+              item.canCheckIn ? () => _handleCheckIn(provider, item) : null,
         );
       },
     );
   }
 }
 
-class _CancelRefundConfirmationSheet extends StatelessWidget {
-  const _CancelRefundConfirmationSheet({required this.booking});
+class _OwnerBookingCard extends StatelessWidget {
+  const _OwnerBookingCard({
+    required this.item,
+    required this.isSubmitting,
+    this.onCheckInTap,
+  });
 
-  final OwnerBookingItem booking;
+  final OwnerBookingItem item;
+  final bool isSubmitting;
+  final VoidCallback? onCheckInTap;
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: const BoxDecoration(
-                  color: AppColors.border,
+    final (Color bg, TextStyle style) = switch (item.status) {
+      OwnerBookingStatus.confirmed => (
+          AppColors.primarySoft,
+          AppTextStyles.bookingStatusConfirmed,
+        ),
+      OwnerBookingStatus.checkedIn => (
+          AppColors.inputFill,
+          AppTextStyles.bookingStatusCompleted,
+        ),
+      OwnerBookingStatus.holding => (
+          AppColors.slotHeldBackground,
+          AppTextStyles.bookingStatusPending,
+        ),
+      _ => (
+          AppColors.slotBookedBackground,
+          AppTextStyles.bookingStatusCancelled,
+        ),
+    };
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.cardBorder,
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: AppColors.cardShadow,
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: bg,
                   borderRadius: AppRadius.pillBorder,
                 ),
+                child: Text(item.statusBadgeLabel, style: style),
               ),
+              const Spacer(),
+              Text(item.bookingCode, style: AppTextStyles.sectionCount),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(item.customerName, style: AppTextStyles.cardTitle),
+          if (item.customerPhone.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 2),
+            Text(item.customerPhone, style: AppTextStyles.cardSubtitle),
+          ],
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: const BoxDecoration(
+              color: AppColors.inputFill,
+              borderRadius: AppRadius.inputBorder,
             ),
-            const SizedBox(height: 16),
-            Text(
-              'Xác nhận hủy / hoàn tiền (${booking.bookingCode})',
-              style: AppTextStyles.sectionTitle,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '${booking.customerName} • ${booking.courtAndTimeLabel}',
-              style: AppTextStyles.cardSubtitle,
-            ),
-            const SizedBox(height: 14),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: const BoxDecoration(
-                color: AppColors.inputFill,
-                borderRadius: AppRadius.inputBorder,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: <Widget>[
-                  const Text(
-                    'Số tiền cọc xử lý hoàn',
-                    style: AppTextStyles.depositLabel,
-                  ),
-                  Text(
-                    CurrencyFormatter.formatVnd(booking.depositAmount),
-                    style: AppTextStyles.priceValue,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-            Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Expanded(
-                  child: Material(
-                    color: AppColors.inputFill,
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: AppRadius.buttonBorder,
-                      side: BorderSide(color: AppColors.border, width: 1),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () => Navigator.of(context).pop(false),
-                      child: const SizedBox(
-                        height: 44,
-                        child: Center(
-                          child: Text(
-                            'Đóng',
-                            style: AppTextStyles.locationTitle,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                Text(
+                  '${item.playDate} • ${item.courtAndTimeLabel}',
+                  style: AppTextStyles.bookingTimeText,
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () => Navigator.of(context).pop(true),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.error,
-                      foregroundColor: AppColors.textOnPrimary,
-                      minimumSize: const Size(0, 44),
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: AppRadius.buttonBorder,
-                      ),
-                      textStyle: AppTextStyles.destructiveButtonLabel,
-                    ),
-                    child: const Text('Xác nhận hủy'),
-                  ),
+                const SizedBox(height: 4),
+                Text(
+                  'Tổng: ${CurrencyFormatter.formatVnd(item.totalAmount)} • Cọc: ${CurrencyFormatter.formatVnd(item.depositAmount)}',
+                  style: AppTextStyles.bookingAddressText,
                 ),
               ],
             ),
+          ),
+          if (onCheckInTap != null) ...<Widget>[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: isSubmitting ? null : onCheckInTap,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryDark,
+                  foregroundColor: AppColors.textOnPrimary,
+                  minimumSize: const Size(double.infinity, 44),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: AppRadius.buttonBorder,
+                  ),
+                ),
+                icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                label: const Text('Check-in nhận sân'),
+              ),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
