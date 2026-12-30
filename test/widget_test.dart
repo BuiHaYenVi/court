@@ -81,6 +81,39 @@ ApiClient _createMockApiClient() {
     );
   }
 
+  final List<Map<String, dynamic>> myBookings = <Map<String, dynamic>>[
+    <String, dynamic>{
+      'id': 'booking_8492',
+      'bookingCode': '#8492',
+      'venueId': 'court_phu_tho_arena',
+      'courtName': 'Sân Cầu Lông Phú Thọ Arena',
+      'timeLabel': 'Thứ 2, 28/12 • Sân 2 • 18:00 - 20:00',
+      'playDate': '2026-12-28',
+      'slotCount': 1,
+      'address': '215A Lý Thường Kiệt, Quận 11, TP.HCM',
+      'qrPayload': 'SBCHECKIN-8492',
+      'tabStatus': 'upcoming',
+      'itemStatus': 'confirmed',
+      'depositAmount': 55000,
+      'totalAmount': 110000,
+    },
+    <String, dynamic>{
+      'id': 'booking_8501',
+      'bookingCode': '#8501',
+      'venueId': 'court_thao_dien_hub',
+      'courtName': 'CLB Pickleball Thảo Điền Hub',
+      'timeLabel': 'Thứ 4, 30/12 • Sân 1 • 19:00 - 20:00',
+      'playDate': '2026-12-30',
+      'slotCount': 1,
+      'address': '18 Xuân Thủy, Thảo Điền, TP. Thủ Đức',
+      'qrPayload': '',
+      'tabStatus': 'upcoming',
+      'itemStatus': 'pending_deposit',
+      'depositAmount': 80000,
+      'totalAmount': 160000,
+    },
+  ];
+
   final MockClient client = MockClient((http.Request request) async {
     final String path = request.url.path;
     final String authHeader = request.headers['authorization'] ?? '';
@@ -254,6 +287,38 @@ ApiClient _createMockApiClient() {
         'remainingSeconds': 600,
         'paymentStatus': 'pending',
         'bookingStatus': 'holding',
+      });
+    }
+
+    if (request.method == 'GET' && path.endsWith('/bookings/me')) {
+      return jsonRes(200, <String, dynamic>{
+        'bookings': myBookings,
+        'total': myBookings.length,
+      });
+    }
+
+    final RegExp cancelRegex = RegExp(r'/bookings/([^/]+)/cancel$');
+    final RegExpMatch? cancelMatch = cancelRegex.firstMatch(path);
+    if (request.method == 'POST' && cancelMatch != null) {
+      final String bookingId = cancelMatch.group(1)!;
+      final int idx = myBookings.indexWhere(
+        (Map<String, dynamic> b) => b['id'] == bookingId,
+      );
+      final Map<String, dynamic> updated = <String, dynamic>{
+        ...myBookings[idx],
+        'tabStatus': 'cancelled',
+        'itemStatus': 'cancelled',
+      };
+      myBookings[idx] = updated;
+      return jsonRes(200, <String, dynamic>{
+        'booking': updated,
+        'refund': <String, dynamic>{
+          'policyCode': 'REFUND_48H_PLUS',
+          'policyName': 'Hủy trước 48 giờ trở lên',
+          'hoursBefore': 50.0,
+          'refundPercent': 100,
+          'refundAmount': updated['depositAmount'],
+        },
       });
     }
 

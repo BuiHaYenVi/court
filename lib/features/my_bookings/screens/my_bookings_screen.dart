@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/utils/currency_formatter.dart';
 import '../../../core/widgets/app_empty_view.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/app_loading_view.dart';
@@ -52,27 +53,42 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
 
     final MyBookingsProvider provider = context.read<MyBookingsProvider>();
     if (choice == _BookingActionChoice.cancel) {
-      final bool cancelled = await provider.cancelBooking(booking.id);
+      final CancelBookingResult? result =
+          await provider.cancelBooking(booking.id);
       if (!mounted) {
         return;
       }
+      final String message = result != null
+          ? 'Đã hủy đơn ${booking.bookingCode} • Hoàn ${CurrencyFormatter.formatVnd(result.refundAmount)} (${result.refundPercent}%)'
+          : (provider.actionErrorMessage ??
+              'Không thể hủy lịch lúc này. Vui lòng thử lại.');
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              cancelled
-                  ? 'Đã hủy lịch đặt sân ${booking.bookingCode}.'
-                  : 'Không thể hủy lịch lúc này. Vui lòng thử lại.',
-            ),
-          ),
-        );
+        ..showSnackBar(SnackBar(content: Text(message)));
+      return;
+    }
+
+    final _RescheduleSelection? selection =
+        await showModalBottomSheet<_RescheduleSelection>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.sheetTopBorder,
+      ),
+      builder: (_) => _ReschedulePickerSheet(
+        booking: booking,
+        provider: provider,
+      ),
+    );
+    if (!mounted || selection == null) {
       return;
     }
 
     final bool rescheduled = await provider.rescheduleBooking(
       booking.id,
-      newTimeLabel: 'Thứ 6, 01/01 • 19:00 - 20:00 (Sân 2)',
+      playDate: selection.playDate,
+      slots: selection.slots,
     );
     if (!mounted) {
       return;
@@ -83,8 +99,9 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
         SnackBar(
           content: Text(
             rescheduled
-                ? 'Đã gửi yêu cầu đổi lịch cho đơn ${booking.bookingCode}.'
-                : 'Không thể đổi lịch lúc này. Vui lòng thử lại.',
+                ? 'Đã đổi lịch thành công cho đơn ${booking.bookingCode}.'
+                : (provider.actionErrorMessage ??
+                    'Không thể đổi lịch lúc này. Vui lòng thử lại.'),
           ),
         ),
       );
@@ -239,6 +256,16 @@ enum _BookingActionChoice {
   cancel,
 }
 
+class _RescheduleSelection {
+  const _RescheduleSelection({
+    required this.playDate,
+    required this.slots,
+  });
+
+  final String playDate;
+  final List<RescheduleSlotOption> slots;
+}
+
 class _CancelRescheduleSheet extends StatelessWidget {
   const _CancelRescheduleSheet({required this.booking});
 
@@ -307,13 +334,25 @@ class _CancelRescheduleSheet extends StatelessWidget {
                   ),
                   SizedBox(height: 8),
                   _RefundTierRow(
-                    condition: 'Hủy trước 24 – 48 giờ',
+                    condition: 'Hủy trước 24 – dưới 48 giờ',
                     refund: 'Hoàn 70%',
                     style: AppTextStyles.policyRefundPartial,
                   ),
                   SizedBox(height: 8),
                   _RefundTierRow(
-                    condition: 'Hủy dưới 6 giờ trước giờ chơi',
+                    condition: 'Hủy trước 12 – dưới 24 giờ',
+                    refund: 'Hoàn 50%',
+                    style: AppTextStyles.policyRefundPartial,
+                  ),
+                  SizedBox(height: 8),
+                  _RefundTierRow(
+                    condition: 'Hủy trước 6 – dưới 12 giờ',
+                    refund: 'Hoàn 30%',
+                    style: AppTextStyles.policyRefundPartial,
+                  ),
+                  SizedBox(height: 8),
+                  _RefundTierRow(
+                    condition: 'Hủy dưới 6 giờ hoặc no-show',
                     refund: 'Hoàn 0%',
                     style: AppTextStyles.policyRefundNone,
                   ),
@@ -365,6 +404,256 @@ class _CancelRescheduleSheet extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ReschedulePickerSheet extends StatefulWidget {
+  const _ReschedulePickerSheet({
+    required this.booking,
+    required this.provider,
+  });
+
+  final MyBookingItem booking;
+  final MyBookingsProvider provider;
+
+  @override
+  State<_ReschedulePickerSheet> createState() => _ReschedulePickerSheetState();
+}
+
+class _ReschedulePickerSheetState extends State<_ReschedulePickerSheet> {
+  late final List<DateTime> _dates;
+  late DateTime _selectedDate;
+  List<RescheduleSlotOption> _availableSlots = <RescheduleSlotOption>[];
+  final List<RescheduleSlotOption> _selectedSlots = <RescheduleSlotOption>[];
+  bool _isLoading = true;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    final DateTime now = DateTime.now();
+    final DateTime start = DateTime(now.year, now.month, now.day)
+        .add(const Duration(days: 1));
+    _dates = List<DateTime>.generate(
+      7,
+      (int i) => start.add(Duration(days: i)),
+    );
+    _selectedDate = _dates.first;
+    _loadSlots();
+  }
+
+  String _formatDateId(DateTime date) {
+    final String month = date.month.toString().padLeft(2, '0');
+    final String day = date.day.toString().padLeft(2, '0');
+    return '${date.year}-$month-$day';
+  }
+
+  String _formatDateChip(DateTime date) {
+    final String day = date.day.toString().padLeft(2, '0');
+    final String month = date.month.toString().padLeft(2, '0');
+    return '$day/$month';
+  }
+
+  Future<void> _loadSlots() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+      _selectedSlots.clear();
+    });
+
+    try {
+      final List<RescheduleSlotOption> slots =
+          await widget.provider.loadAvailableSlotsForReschedule(
+        venueId: widget.booking.venueId,
+        playDate: _formatDateId(_selectedDate),
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _availableSlots = slots;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _errorMessage = 'Không thể tải khung giờ trống. Vui lòng thử lại.';
+        _isLoading = false;
+      });
+    }
+  }
+
+  void _toggleSlot(RescheduleSlotOption slot) {
+    final int requiredCount = widget.booking.slotCount;
+    setState(() {
+      final int existingIndex =
+          _selectedSlots.indexWhere((RescheduleSlotOption s) => s.id == slot.id);
+      if (existingIndex != -1) {
+        _selectedSlots.removeAt(existingIndex);
+      } else if (_selectedSlots.length < requiredCount) {
+        _selectedSlots.add(slot);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final int requiredCount = widget.booking.slotCount;
+    final bool canSubmit = _selectedSlots.length == requiredCount && !_isLoading;
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: const BoxDecoration(
+                  color: AppColors.border,
+                  borderRadius: AppRadius.pillBorder,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Chọn lịch mới (${widget.booking.bookingCode})',
+              style: AppTextStyles.sectionTitle,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Chọn đúng $requiredCount khung giờ trống',
+              style: AppTextStyles.cardSubtitle,
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 40,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: _dates.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (BuildContext context, int index) {
+                  final DateTime date = _dates[index];
+                  final bool isSelected = date == _selectedDate;
+                  return ChoiceChip(
+                    label: Text(_formatDateChip(date)),
+                    selected: isSelected,
+                    selectedColor: AppColors.primaryDark,
+                    backgroundColor: AppColors.inputFill,
+                    labelStyle: isSelected
+                        ? AppTextStyles.chipActive
+                        : AppTextStyles.chipInactive,
+                    onSelected: (_) {
+                      if (date == _selectedDate) {
+                        return;
+                      }
+                      setState(() {
+                        _selectedDate = date;
+                      });
+                      _loadSlots();
+                    },
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 14),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 220),
+              child: _buildSlotArea(),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: canSubmit
+                    ? () {
+                        Navigator.of(context).pop(
+                          _RescheduleSelection(
+                            playDate: _formatDateId(_selectedDate),
+                            slots: List<RescheduleSlotOption>.unmodifiable(
+                              _selectedSlots,
+                            ),
+                          ),
+                        );
+                      }
+                    : null,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryDark,
+                  foregroundColor: AppColors.textOnPrimary,
+                  disabledBackgroundColor: AppColors.buttonDisabledBackground,
+                  minimumSize: const Size(double.infinity, 46),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: AppRadius.buttonBorder,
+                  ),
+                ),
+                child: Text(
+                  'Xác nhận đổi lịch (${_selectedSlots.length}/$requiredCount)',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSlotArea() {
+    if (_isLoading) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(20),
+          child: CircularProgressIndicator(color: AppColors.primary),
+        ),
+      );
+    }
+    if (_errorMessage != null) {
+      return AppErrorView(
+        message: _errorMessage!,
+        onRetry: _loadSlots,
+      );
+    }
+    if (_availableSlots.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: Text(
+            'Không còn khung giờ trống trong ngày này.',
+            style: AppTextStyles.cardSubtitle,
+          ),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: _availableSlots.map((RescheduleSlotOption slot) {
+          final bool isSelected =
+              _selectedSlots.any((RescheduleSlotOption s) => s.id == slot.id);
+          return FilterChip(
+            label: Text(slot.displayLabel),
+            selected: isSelected,
+            selectedColor: AppColors.primarySoft,
+            checkmarkColor: AppColors.primaryDark,
+            backgroundColor: AppColors.surface,
+            side: BorderSide(
+              color: isSelected ? AppColors.primaryDark : AppColors.border,
+            ),
+            labelStyle: isSelected
+                ? AppTextStyles.policyRefundFull
+                : AppTextStyles.amenityChip,
+            onSelected: (_) => _toggleSlot(slot),
+          );
+        }).toList(growable: false),
       ),
     );
   }

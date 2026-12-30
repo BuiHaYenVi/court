@@ -24,6 +24,10 @@ class ApiConstants {
   static const String bookingsEndpoint = '/bookings';
   static const String bookingHoldEndpoint = '/bookings/hold';
   static const String myBookingsEndpoint = '/bookings/me';
+  static String bookingCancelEndpoint(String bookingId) =>
+      '/bookings/$bookingId/cancel';
+  static String bookingRescheduleEndpoint(String bookingId) =>
+      '/bookings/$bookingId/reschedule';
   static const String paymentsEndpoint = '/payments';
   static const String paymentWebhookEndpoint = '/payments/vietqr-webhook';
   static String bookingPaymentStatusEndpoint(String bookingId) =>

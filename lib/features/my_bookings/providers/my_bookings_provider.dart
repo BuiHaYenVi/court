@@ -15,6 +15,7 @@ class MyBookingsProvider extends ChangeNotifier {
   bool _isMutating = false;
   bool _hasInitialized = false;
   String? _errorMessage;
+  String? _actionErrorMessage;
   bool _isDisposed = false;
   int _requestId = 0;
 
@@ -22,6 +23,7 @@ class MyBookingsProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isMutating => _isMutating;
   String? get errorMessage => _errorMessage;
+  String? get actionErrorMessage => _actionErrorMessage;
   bool get hasError => _errorMessage != null;
 
   List<MyBookingItem> get filteredBookings => _allBookings
@@ -47,6 +49,7 @@ class MyBookingsProvider extends ChangeNotifier {
     final int currentRequestId = ++_requestId;
     _isLoading = true;
     _errorMessage = null;
+    _actionErrorMessage = null;
     _safeNotifyListeners();
 
     try {
@@ -84,29 +87,46 @@ class MyBookingsProvider extends ChangeNotifier {
     _safeNotifyListeners();
   }
 
-  Future<bool> cancelBooking(String bookingId) async {
+  Future<List<RescheduleSlotOption>> loadAvailableSlotsForReschedule({
+    required String venueId,
+    required String playDate,
+  }) async {
+    return _service.fetchAvailableSlots(
+      venueId: venueId,
+      playDate: playDate,
+    );
+  }
+
+  Future<CancelBookingResult?> cancelBooking(String bookingId) async {
     if (_isMutating) {
-      return false;
+      return null;
     }
     final int currentRequestId = _requestId;
     _isMutating = true;
+    _actionErrorMessage = null;
     _safeNotifyListeners();
 
     try {
-      final MyBookingItem updated = await _service.cancelBooking(bookingId);
+      final CancelBookingResult result =
+          await _service.cancelBooking(bookingId);
       if (_isDisposed || currentRequestId != _requestId) {
-        return false;
+        return null;
       }
-      final List<MyBookingItem> nextList = List<MyBookingItem>.from(_allBookings);
+      final List<MyBookingItem> nextList =
+          List<MyBookingItem>.from(_allBookings);
       final int index =
           nextList.indexWhere((MyBookingItem item) => item.id == bookingId);
       if (index != -1) {
-        nextList[index] = updated;
+        nextList[index] = result.booking;
         _allBookings = nextList;
       }
-      return true;
-    } on ApiException {
-      return false;
+      return result;
+    } on ApiException catch (error) {
+      _actionErrorMessage = error.message;
+      return null;
+    } catch (_) {
+      _actionErrorMessage = 'Không thể hủy lịch lúc này. Vui lòng thử lại.';
+      return null;
     } finally {
       if (!_isDisposed && currentRequestId == _requestId) {
         _isMutating = false;
@@ -117,24 +137,28 @@ class MyBookingsProvider extends ChangeNotifier {
 
   Future<bool> rescheduleBooking(
     String bookingId, {
-    required String newTimeLabel,
+    required String playDate,
+    required List<RescheduleSlotOption> slots,
   }) async {
     if (_isMutating) {
       return false;
     }
     final int currentRequestId = _requestId;
     _isMutating = true;
+    _actionErrorMessage = null;
     _safeNotifyListeners();
 
     try {
       final MyBookingItem updated = await _service.rescheduleBooking(
         bookingId,
-        newTimeLabel: newTimeLabel,
+        playDate: playDate,
+        slots: slots,
       );
       if (_isDisposed || currentRequestId != _requestId) {
         return false;
       }
-      final List<MyBookingItem> nextList = List<MyBookingItem>.from(_allBookings);
+      final List<MyBookingItem> nextList =
+          List<MyBookingItem>.from(_allBookings);
       final int index =
           nextList.indexWhere((MyBookingItem item) => item.id == bookingId);
       if (index != -1) {
@@ -142,7 +166,11 @@ class MyBookingsProvider extends ChangeNotifier {
         _allBookings = nextList;
       }
       return true;
-    } on ApiException {
+    } on ApiException catch (error) {
+      _actionErrorMessage = error.message;
+      return false;
+    } catch (_) {
+      _actionErrorMessage = 'Không thể đổi lịch lúc này. Vui lòng thử lại.';
       return false;
     } finally {
       if (!_isDisposed && currentRequestId == _requestId) {
@@ -160,6 +188,7 @@ class MyBookingsProvider extends ChangeNotifier {
     _isMutating = false;
     _hasInitialized = false;
     _errorMessage = null;
+    _actionErrorMessage = null;
     _safeNotifyListeners();
   }
 

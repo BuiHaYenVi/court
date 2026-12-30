@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:postgres/postgres.dart';
 
 import '../config/database.dart';
+import '../utils/refund_policy_calculator.dart';
 
 class BookingSlotRequest {
   const BookingSlotRequest({
@@ -82,6 +83,56 @@ class PaymentStatusRecord {
   final int depositAmount;
   final DateTime? holdExpiresAt;
   final String? qrToken;
+}
+
+class BookingForbiddenException implements Exception {
+  const BookingForbiddenException(this.message);
+
+  final String message;
+}
+
+class MyBookingRecord {
+  const MyBookingRecord({
+    required this.id,
+    required this.bookingCode,
+    required this.venueId,
+    required this.venueName,
+    required this.address,
+    required this.status,
+    required this.totalAmount,
+    required this.depositAmount,
+    required this.qrToken,
+    required this.playDate,
+    required this.slotCount,
+    required this.courtAndTimeLabel,
+    required this.earliestStartHour,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String bookingCode;
+  final String venueId;
+  final String venueName;
+  final String address;
+  final String status;
+  final int totalAmount;
+  final int depositAmount;
+  final String? qrToken;
+  final String playDate;
+  final int slotCount;
+  final String courtAndTimeLabel;
+  final int earliestStartHour;
+  final DateTime createdAt;
+}
+
+class CancelBookingRecord {
+  const CancelBookingRecord({
+    required this.booking,
+    required this.refund,
+  });
+
+  final MyBookingRecord booking;
+  final RefundCalculation refund;
 }
 
 class WebhookConfirmResult {
@@ -442,6 +493,420 @@ class BookingRepository {
         qrToken: generatedQrToken,
       );
     });
+  }
+
+  Future<List<MyBookingRecord>> listBookingsForUser(String userId) async {
+    return _database.pool.runTx((TxSession session) async {
+      await _releaseExpiredHoldsTx(session);
+
+      final Result bookingRows = await session.execute(
+        Sql.named('''
+          SELECT b.id::text, b.booking_code, b.venue_id::text, v.name, v.address,
+                 b.status, b.total_amount, b.deposit_amount, b.qr_token, b.created_at
+          FROM bookings b
+          JOIN venues v ON v.id = b.venue_id
+          WHERE b.user_id = @userId::uuid
+          ORDER BY b.created_at DESC
+        '''),
+        parameters: <String, Object?>{'userId': userId.trim()},
+      );
+
+      final List<MyBookingRecord> items = <MyBookingRecord>[];
+      for (final ResultRow row in bookingRows) {
+        final String bookingId = row[0].toString();
+        final MyBookingRecord item = await _buildMyBookingRecordTx(
+          session,
+          bookingRow: row,
+          bookingId: bookingId,
+        );
+        items.add(item);
+      }
+      return items;
+    });
+  }
+
+  Future<CancelBookingRecord> cancelBookingTransaction({
+    required String bookingId,
+    required String userId,
+    required DateTime nowUtc,
+  }) async {
+    if (!_isUuid(bookingId)) {
+      throw const BookingNotFoundException('Không tìm thấy đơn đặt sân.');
+    }
+
+    return _database.pool.runTx((TxSession session) async {
+      await _releaseExpiredHoldsTx(session);
+
+      final Result bookingResult = await session.execute(
+        Sql.named('''
+          SELECT b.id::text, b.booking_code, b.venue_id::text, v.name, v.address,
+                 b.status, b.total_amount, b.deposit_amount, b.qr_token,
+                 b.created_at, b.user_id::text
+          FROM bookings b
+          JOIN venues v ON v.id = b.venue_id
+          WHERE b.id = @bookingId::uuid
+          LIMIT 1
+          FOR UPDATE
+        '''),
+        parameters: <String, Object?>{'bookingId': bookingId.trim()},
+      );
+
+      if (bookingResult.isEmpty) {
+        throw const BookingNotFoundException('Không tìm thấy đơn đặt sân.');
+      }
+
+      final ResultRow row = bookingResult.first;
+      final String? ownerUserId = row[10] as String?;
+      if (ownerUserId != userId) {
+        throw const BookingForbiddenException(
+          'Bạn không có quyền hủy đơn đặt sân này.',
+        );
+      }
+
+      final String currentStatus = row[5] as String;
+      if (currentStatus != 'held' && currentStatus != 'confirmed') {
+        throw BookingConflictException(
+          'Đơn đặt sân đang ở trạng thái "$currentStatus", không thể hủy.',
+        );
+      }
+
+      final MyBookingRecord currentRecord = await _buildMyBookingRecordTx(
+        session,
+        bookingRow: row,
+        bookingId: bookingId.trim(),
+      );
+
+      final DateTime earliestStartUtc = computeSlotStartUtc(
+        playDate: currentRecord.playDate,
+        startHour: currentRecord.earliestStartHour,
+      );
+      final double hoursBefore =
+          earliestStartUtc.difference(nowUtc).inMinutes / 60.0;
+
+      final RefundCalculation refund = calculateRefundTier(
+        hoursBefore: hoursBefore,
+        depositAmount: currentRecord.depositAmount,
+        isConfirmed: currentStatus == 'confirmed',
+      );
+
+      final Result policyResult = await session.execute(
+        Sql.named('''
+          SELECT id::text FROM refund_policies
+          WHERE code = @code
+          LIMIT 1
+        '''),
+        parameters: <String, Object?>{'code': refund.policyCode},
+      );
+      final String? policyId =
+          policyResult.isEmpty ? null : policyResult.first[0].toString();
+
+      await session.execute(
+        Sql.named('''
+          UPDATE bookings
+          SET status = 'cancelled', updated_at = now()
+          WHERE id = @bookingId::uuid
+        '''),
+        parameters: <String, Object?>{'bookingId': bookingId.trim()},
+      );
+
+      await session.execute(
+        Sql.named('''
+          UPDATE booking_slots
+          SET is_active = FALSE
+          WHERE booking_id = @bookingId::uuid AND is_active = TRUE
+        '''),
+        parameters: <String, Object?>{'bookingId': bookingId.trim()},
+      );
+
+      await session.execute(
+        Sql.named('''
+          INSERT INTO booking_refunds (
+            booking_id, policy_id, hours_before, refund_percent,
+            refund_amount, action_type, status
+          )
+          VALUES (
+            @bookingId::uuid, @policyId::uuid, @hoursBefore, @refundPercent,
+            @refundAmount, 'refund', 'processed'
+          )
+        '''),
+        parameters: <String, Object?>{
+          'bookingId': bookingId.trim(),
+          'policyId': policyId,
+          'hoursBefore': double.parse(refund.hoursBefore.toStringAsFixed(2)),
+          'refundPercent': refund.refundPercent,
+          'refundAmount': refund.refundAmount,
+        },
+      );
+
+      final MyBookingRecord updated = MyBookingRecord(
+        id: currentRecord.id,
+        bookingCode: currentRecord.bookingCode,
+        venueId: currentRecord.venueId,
+        venueName: currentRecord.venueName,
+        address: currentRecord.address,
+        status: 'cancelled',
+        totalAmount: currentRecord.totalAmount,
+        depositAmount: currentRecord.depositAmount,
+        qrToken: currentRecord.qrToken,
+        playDate: currentRecord.playDate,
+        slotCount: currentRecord.slotCount,
+        courtAndTimeLabel: currentRecord.courtAndTimeLabel,
+        earliestStartHour: currentRecord.earliestStartHour,
+        createdAt: currentRecord.createdAt,
+      );
+
+      return CancelBookingRecord(booking: updated, refund: refund);
+    });
+  }
+
+  Future<MyBookingRecord> rescheduleBookingTransaction({
+    required String bookingId,
+    required String userId,
+    required String newPlayDate,
+    required List<BookingSlotRequest> newSlots,
+    required DateTime nowUtc,
+  }) async {
+    if (!_isUuid(bookingId)) {
+      throw const BookingNotFoundException('Không tìm thấy đơn đặt sân.');
+    }
+
+    try {
+      return await _database.pool.runTx((TxSession session) async {
+        await _releaseExpiredHoldsTx(session);
+
+        final Result bookingResult = await session.execute(
+          Sql.named('''
+            SELECT b.id::text, b.booking_code, b.venue_id::text, v.name, v.address,
+                   b.status, b.total_amount, b.deposit_amount, b.qr_token,
+                   b.created_at, b.user_id::text, v.base_price, v.open_hour, v.close_hour
+            FROM bookings b
+            JOIN venues v ON v.id = b.venue_id
+            WHERE b.id = @bookingId::uuid
+            LIMIT 1
+            FOR UPDATE
+          '''),
+          parameters: <String, Object?>{'bookingId': bookingId.trim()},
+        );
+
+        if (bookingResult.isEmpty) {
+          throw const BookingNotFoundException('Không tìm thấy đơn đặt sân.');
+        }
+
+        final ResultRow row = bookingResult.first;
+        final String? ownerUserId = row[10] as String?;
+        if (ownerUserId != userId) {
+          throw const BookingForbiddenException(
+            'Bạn không có quyền đổi lịch đơn đặt sân này.',
+          );
+        }
+
+        final String currentStatus = row[5] as String;
+        if (currentStatus != 'held' && currentStatus != 'confirmed') {
+          throw BookingConflictException(
+            'Đơn đặt sân đang ở trạng thái "$currentStatus", không thể đổi lịch.',
+          );
+        }
+
+        final MyBookingRecord currentRecord = await _buildMyBookingRecordTx(
+          session,
+          bookingRow: row,
+          bookingId: bookingId.trim(),
+        );
+
+        final DateTime earliestStartUtc = computeSlotStartUtc(
+          playDate: currentRecord.playDate,
+          startHour: currentRecord.earliestStartHour,
+        );
+        final double hoursBefore =
+            earliestStartUtc.difference(nowUtc).inMinutes / 60.0;
+        final RefundCalculation tier = calculateRefundTier(
+          hoursBefore: hoursBefore,
+          depositAmount: currentRecord.depositAmount,
+          isConfirmed: currentStatus == 'confirmed',
+        );
+
+        if (!tier.allowReschedule) {
+          throw const BookingConflictException(
+            'Chỉ hỗ trợ đổi lịch trước giờ chơi ít nhất 12 giờ.',
+          );
+        }
+
+        final String venueId = row[2].toString();
+        final int unitPrice = (row[11] as num).toInt();
+        final int openHour = (row[12] as num).toInt();
+        final int closeHour = (row[13] as num).toInt();
+
+        final Result courtsResult = await session.execute(
+          Sql.named('''
+            SELECT id::text, name
+            FROM courts
+            WHERE venue_id = @venueId::uuid AND is_active = TRUE
+          '''),
+          parameters: <String, Object?>{'venueId': venueId},
+        );
+        final Map<String, String> courtNamesById = <String, String>{
+          for (final ResultRow cRow in courtsResult)
+            cRow[0].toString(): cRow[1] as String,
+        };
+
+        final Set<String> uniqueKeys = <String>{};
+        for (final BookingSlotRequest slot in newSlots) {
+          if (!courtNamesById.containsKey(slot.courtId)) {
+            throw const BookingValidationException(
+              code: 'INVALID_COURT',
+              message: 'Sân con không thuộc cụm sân hiện tại.',
+            );
+          }
+          if (slot.startHour < openHour || slot.startHour >= closeHour) {
+            throw const BookingValidationException(
+              code: 'INVALID_HOUR',
+              message: 'Khung giờ mới nằm ngoài giờ mở cửa.',
+            );
+          }
+          uniqueKeys.add('${slot.courtId}_${slot.startHour}');
+        }
+
+        if (uniqueKeys.length != currentRecord.slotCount) {
+          throw BookingValidationException(
+            code: 'SLOT_COUNT_MISMATCH',
+            message:
+                'Vui lòng chọn đúng ${currentRecord.slotCount} khung giờ để đổi lịch.',
+          );
+        }
+
+        await session.execute(
+          Sql.named('''
+            UPDATE booking_slots
+            SET is_active = FALSE
+            WHERE booking_id = @bookingId::uuid AND is_active = TRUE
+          '''),
+          parameters: <String, Object?>{'bookingId': bookingId.trim()},
+        );
+
+        for (final String key in uniqueKeys) {
+          final List<String> parts = key.split('_');
+          final String courtId = parts.first;
+          final int startHour = int.parse(parts.last);
+
+          await session.execute(
+            Sql.named('''
+              INSERT INTO booking_slots (
+                booking_id, court_id, play_date, start_hour, end_hour, unit_price, is_active
+              )
+              VALUES (
+                @bookingId::uuid, @courtId::uuid, @playDate::date, @startHour, @endHour, @unitPrice, TRUE
+              )
+            '''),
+            parameters: <String, Object?>{
+              'bookingId': bookingId.trim(),
+              'courtId': courtId,
+              'playDate': newPlayDate,
+              'startHour': startHour,
+              'endHour': startHour + 1,
+              'unitPrice': unitPrice,
+            },
+          );
+        }
+
+        await session.execute(
+          Sql.named('''
+            UPDATE bookings
+            SET updated_at = now()
+            WHERE id = @bookingId::uuid
+          '''),
+          parameters: <String, Object?>{'bookingId': bookingId.trim()},
+        );
+
+        await session.execute(
+          Sql.named('''
+            INSERT INTO booking_refunds (
+              booking_id, hours_before, refund_percent,
+              refund_amount, action_type, status
+            )
+            VALUES (
+              @bookingId::uuid, @hoursBefore, 0, 0, 'reschedule', 'processed'
+            )
+          '''),
+          parameters: <String, Object?>{
+            'bookingId': bookingId.trim(),
+            'hoursBefore': double.parse(hoursBefore.toStringAsFixed(2)),
+          },
+        );
+
+        return _buildMyBookingRecordTx(
+          session,
+          bookingRow: row,
+          bookingId: bookingId.trim(),
+        );
+      });
+    } on ServerException catch (error) {
+      if (error.code == '23505') {
+        throw const BookingConflictException(
+          'Khung giờ mới vừa có người khác giữ hoặc đặt. Lịch cũ của bạn vẫn được giữ nguyên.',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<MyBookingRecord> _buildMyBookingRecordTx(
+    TxSession session, {
+    required ResultRow bookingRow,
+    required String bookingId,
+  }) async {
+    final Result slotsResult = await session.execute(
+      Sql.named('''
+        SELECT c.name, bs.play_date::text, bs.start_hour, bs.is_active
+        FROM booking_slots bs
+        JOIN courts c ON c.id = bs.court_id
+        WHERE bs.booking_id = @bookingId::uuid
+        ORDER BY bs.is_active DESC, bs.play_date ASC, bs.start_hour ASC
+      '''),
+      parameters: <String, Object?>{'bookingId': bookingId},
+    );
+
+    final List<ResultRow> activeSlots =
+        slotsResult.where((ResultRow s) => s[3] as bool).toList();
+    final List<ResultRow> targetSlots =
+        activeSlots.isNotEmpty ? activeSlots : slotsResult.toList();
+
+    final Map<String, List<int>> groupedHours = <String, List<int>>{};
+    String playDate = '';
+    int earliestStartHour = 0;
+
+    for (final ResultRow sRow in targetSlots) {
+      final String courtName = sRow[0] as String;
+      final String sDate = sRow[1].toString();
+      final int startHour = (sRow[2] as num).toInt();
+      if (playDate.isEmpty) {
+        playDate = sDate;
+        earliestStartHour = startHour;
+      } else if (startHour < earliestStartHour && sDate == playDate) {
+        earliestStartHour = startHour;
+      }
+      groupedHours.putIfAbsent(courtName, () => <int>[]).add(startHour);
+    }
+
+    return MyBookingRecord(
+      id: bookingId,
+      bookingCode: bookingRow[1] as String,
+      venueId: bookingRow[2].toString(),
+      venueName: bookingRow[3] as String,
+      address: bookingRow[4] as String,
+      status: bookingRow[5] as String,
+      totalAmount: (bookingRow[6] as num).toInt(),
+      depositAmount: (bookingRow[7] as num).toInt(),
+      qrToken: bookingRow[8] as String?,
+      playDate: playDate,
+      slotCount: targetSlots.length,
+      courtAndTimeLabel: groupedHours.isEmpty
+          ? ''
+          : _formatCourtAndTime(groupedHours),
+      earliestStartHour: earliestStartHour,
+      createdAt: bookingRow[9] is DateTime
+          ? (bookingRow[9] as DateTime).toUtc()
+          : DateTime.now().toUtc(),
+    );
   }
 
   Future<void> _releaseExpiredHoldsTx(TxSession session) async {
